@@ -1,5 +1,9 @@
 # Current state audit
 
+## Login proxy correction
+
+The frontend API client defaults to the existing same-origin `/api` rewrite, keeping the session cookie on the frontend host. `NEXT_PUBLIC_API_BASE_URL` can override that default; `BACKEND_API_URL` configures the rewrite target. A live local login and `/auth/me` through the rewrite both returned HTTP 200, with the session cookie forwarded explicitly for the second request. Browser behavior and hosted deployments remain unverified. The focused frontend lint and five backend auth tests passed; the full TypeScript check still reports the previously documented Contract print and Customer errors.
+
 ## Latest implementation — Receipt Voucher backend
 
 Receipt Voucher now has an authenticated FastAPI backend implemented directly against the existing MSSQL tables through SQLAlchemy. No application stored procedure is called, and no generated model, schema, procedure, constraint, lookup, or master-data record was changed. The module provides a paginated Receipt Register, stable detail/print projection, voucher/account/party/AED-rate/numbering/contract lookups, open-reference lookup, draft create/update/delete, and explicit post/unpost commands.

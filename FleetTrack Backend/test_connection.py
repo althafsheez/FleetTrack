@@ -1,13 +1,22 @@
-from sqlalchemy import create_engine, text
 
-DATABASE_URL = (
-    "mssql+pyodbc://sa:FleetTrack%402026@localhost:1433/Balance"
-    "?driver=ODBC+Driver+18+for+SQL+Server"
-    "&TrustServerCertificate=yes"
-)
+from app.database.session import engine
 
-engine = create_engine(DATABASE_URL)
+try:
+    with engine.connect() as connection:
+        result = connection.exec_driver_sql("""
+            SELECT
+                DB_NAME() AS database_name,
+                SUSER_SNAME() AS login_name,
+                GETDATE() AS server_time
+        """)
 
-with engine.connect() as conn:
-    result = conn.execute(text("SELECT DB_NAME()"))
-    print(result.fetchone())
+        row = result.fetchone()
+
+        print("SUCCESS: Connected to Azure SQL!")
+        print("Database:", row.database_name)
+        print("Login:", row.login_name)
+        print("Server time:", row.server_time)
+
+except Exception as error:
+    print("DATABASE CONNECTION FAILED")
+    print(error)

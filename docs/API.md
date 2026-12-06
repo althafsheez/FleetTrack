@@ -10,6 +10,9 @@ Authentication uses existing `VT_ApplicationUsers` records, not the separate Bal
 | GET | `/auth/me` | Returns `{userId, userName, displayName}` for the current session; 401 when missing, invalid or expired. |
 | POST | `/auth/logout` | Clears the browser session cookie and returns 204. |
 
+<<<<<<< HEAD
+All customer, supplier, lookup, vehicle, tariff and contract endpoints require the session cookie. The Next.js frontend proxies browser calls through same-origin `/api/*`, so the browser receives the session cookie from the frontend hostname while FastAPI still validates it. Local development must configure `AUTH_SECRET` with at least 32 characters; `AUTH_SESSION_TTL_SECONDS` defaults to eight hours and `AUTH_COOKIE_SECURE` must be true behind HTTPS tunnels or production. The backend recognizes the portal's existing 47-character hyphenated MD5 digest representation strictly for legacy login compatibility. It never returns password fields. Registration, password changes/resets, roles, permission checks and server-side session revocation are not implemented.
+=======
 All customer, supplier, lookup, vehicle, tariff, contract, sales-invoice, rental-billing, Contra Voucher, Payment Voucher, and Receipt Voucher endpoints require the session cookie. Frontend cross-origin requests must use credentials. Local development must configure `AUTH_SECRET` with at least 32 characters; `AUTH_SESSION_TTL_SECONDS` defaults to eight hours and `AUTH_COOKIE_SECURE` must be true behind production HTTPS. The backend recognizes the portal's existing 47-character hyphenated MD5 digest representation strictly for legacy login compatibility. It never returns password fields. Registration, password changes/resets, roles, permission checks and server-side session revocation are not implemented.
 
 ## Receipt Voucher backend — 2026-09-28
@@ -99,6 +102,7 @@ Rental Invoice records are created only through contract-aware routes. These rou
 Monthly and Lease contract creation can include `initialRentalInvoice: {salesAccountId, exchangeRateId, creditPeriod, lpoNo?}`. With `IsAdvanceInvoice` enabled, it creates the first advance Rental Invoice draft in the same transaction as `VT_ContractMaster`, `VT_ContractDriverDtls`, and `VT_ContractVehicleMaster`; the response then includes `initialRentalInvoiceId` and `initialRentalInvoiceNo`. Monthly/Lease default to advance billing unless `IsAdvanceInvoice` is explicitly false. Daily and Weekly must be false and create no initial Rental Invoice. Lease persists `PaymentType=3` (Monthly). After a Rental Invoice exists, contract type, billing type, start date, rate, discount, driver charges, additional-driver charges, CDW, PAI, customer, and vehicle cannot be changed; expected-end-date extension remains allowed.
 
 Generic `POST`, `PATCH`, and `DELETE /sales-invoices` reject `invoiceType: "rental"`; Fine, Salik, Misc, and Vehicle behavior remains on their existing routes. Sales Invoice posting, Active Rentals, check-in, closing, Daily final billing, Fine/Salik billing, and invoice printing are not part of this release. Receipt Voucher and party-allocation APIs are documented separately above.
+>>>>>>> prod
 
 ## Contract agreement create and view — 2026-09-07
 
@@ -295,4 +299,4 @@ Tariff revision: only PATCH is supported for name/rate edits (PUT returns 405). 
 
 GET `/vehicle-tariff-groups/{group_id}` and its PATCH response now return all 19 mapped fields: identity, name and 17 pricing values. PATCH can change any supplied name/pricing field together; TariffGroupId is read-only. Name may be omitted but cannot be null or blank. Dedicated `/rates` endpoints remain supported. Creation still zero-initializes pricing and list/search still return names and IDs.
 
-CORS allows explicit localhost/127.0.0.1 origins on ports 3000 and 8000. Set comma-separated `CORS_ORIGINS` for other frontend origins and restart the backend. Same-origin Swagger requests do not need CORS; the previously limited response schema was a separate issue. The reported browser error's precise cause was not reproduced. Regression tests verify full group get/edit, allowed-origin GET/preflight and blocked unlisted origins. No production wildcard origin was added.
+CORS allows explicit localhost/127.0.0.1 origins on ports 3000 and 8000. Browser users of the deployed frontend should use the Next.js `/api/*` proxy rather than call FastAPI across origins. Set comma-separated `CORS_ORIGINS` only for deliberate direct API clients and restart the backend. Same-origin Swagger requests do not need CORS.

@@ -1,5 +1,9 @@
 # Current state audit
 
+## Merge of hanna into prod_main
+
+The Azure SQL environment-based connection and deployment changes were combined with the PDC routes and frontend API. Credentialed CORS accepts the explicit configured and deployment origins; additional tunnel origins must be configured through CORS_ORIGINS. The merged database configuration requires DB_HOST, DB_PORT, DB_NAME, DB_USERNAME, and DB_PASSWORD. Live Azure and local database connectivity after this merge are UNKNOWN.
+
 ## Latest implementation — PDC Payable, Receivable, and Clearance
 
 Three authenticated API families now implement the PDC workflow: `/pdc-payables`, `/pdc-receivables`, and `/pdc-clearances`. Payable and Receivable provide paginated registers, detail/print projections, all-account search, bank/reference/numbering lookups, and atomic create/update/delete operations. A new PDC is Against-only: its visible Account Ledger is the PDC-side ledger, while the nested Against window selects a party and one or more open references. Allocation totals must equal the cheque amount and are saved to `tbl_PartyBalance`; On Account is not offered. Save creates balanced ledger postings and the selected Against effects because the PDC tables have no draft/posted state.
@@ -9,6 +13,10 @@ Clearance provides register/detail/print, pending-instrument and status lookups,
 The Next.js frontend now provides `/pdc-payables`, `/pdc-receivables`, and `/pdc-clearances`. Payable and Receivable include compact registers, filters and pagination, create/edit/delete, print, cleared/bounced status locking, one unrestricted Account Ledger selector, bank/cheque fields, and a nested Against-only allocation dialog that selects the party and invoice references. Clearance includes payable/receivable source selection, pending-instrument lookup, locked cheque details, Cleared/Bounced selection, and print. Cleared records open view-only. Navigation links were added under Financial Accounts. One PDC cannot allocate across multiple party accounts.
 
 Live read-only verification confirmed voucher types 7/8/9, 88 Payables, 84 Cleared Payable clearances, zero Receivables, Payable Automatic and Receivable Manual numbering, and working register/detail/clearance projections. No live business write was submitted. Ten focused PDC tests plus the existing Contra/Payment/Receipt suites pass, 63 tests total. PDC frontend files pass targeted ESLint and add no TypeScript errors; the full frontend typecheck remains blocked by pre-existing Contract print and Customer errors. All three routes compile in the development server and redirect unauthenticated browser sessions to login. Authenticated visual/data interaction remains unverified because no user password was supplied. The legacy stored procedures were used as evidence but are not called because they split master, posting, and allocation writes and contain several unsafe report/reference joins.
+
+## Login proxy correction
+
+The frontend API client defaults to the existing same-origin `/api` rewrite, keeping the session cookie on the frontend host. `NEXT_PUBLIC_API_BASE_URL` can override that default; `BACKEND_API_URL` configures the rewrite target. A live local login and `/auth/me` through the rewrite both returned HTTP 200, with the session cookie forwarded explicitly for the second request. Browser behavior and hosted deployments remain unverified. The focused frontend lint and five backend auth tests passed; the full TypeScript check still reports the previously documented Contract print and Customer errors.
 
 ## Latest implementation — Receipt Voucher backend
 
@@ -152,19 +160,19 @@ No tracked frontend, migration suite, CI configuration, or endpoint test suite w
 
 ## Modules and registration
 
-| Capability | Status | Source evidence / limits |
-| --- | --- | --- |
-| Root health message | UNKNOWN | `app/main.py` defines GET `/`; returns a fixed message without testing MSSQL. |
-| Customers CRUD/search | UNKNOWN | Router, schemas, service, repository exist; router is registered. Filters `TblAccountLedger.accountGroupId == 26`. |
-| Suppliers CRUD/search | UNKNOWN | Same layers, registered; account group 22. |
-| Lookups | UNKNOWN | 18 registered GET routes, pass-through services and generated-model queries. No dedicated response schemas. |
-| Vehicles | PARTIAL | Schemas and unfinished repository only; router/service empty and not registered. |
-| Tariff management/calculation | PARTIAL | Tariff-group lookup exists; generated rates and customer tariffs exist. No dedicated pricing service or write API. Runtime UNKNOWN. |
-| Contract, checkout, active rental, check-in | MISSING | Generated tables contain candidate data; no application workflow code/routes. |
-| Fine/Salik handling | MISSING | Generated fine/toll mappings only; no import/allocation/billing API. |
-| Invoice, receipt, registers | MISSING | Generated accounting/staging mappings only; no application implementation. |
-| Frontend | MISSING | No frontend project found. |
-| Authentication/authorization | MISSING | No application auth dependency/middleware found; generated user tables do not implement access control. Demo needs UNKNOWN. |
+| Capability                                  | Status  | Source evidence / limits                                                                                                            |
+| ------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Root health message                         | UNKNOWN | `app/main.py` defines GET `/`; returns a fixed message without testing MSSQL.                                                       |
+| Customers CRUD/search                       | UNKNOWN | Router, schemas, service, repository exist; router is registered. Filters `TblAccountLedger.accountGroupId == 26`.                  |
+| Suppliers CRUD/search                       | UNKNOWN | Same layers, registered; account group 22.                                                                                          |
+| Lookups                                     | UNKNOWN | 18 registered GET routes, pass-through services and generated-model queries. No dedicated response schemas.                         |
+| Vehicles                                    | PARTIAL | Schemas and unfinished repository only; router/service empty and not registered.                                                    |
+| Tariff management/calculation               | PARTIAL | Tariff-group lookup exists; generated rates and customer tariffs exist. No dedicated pricing service or write API. Runtime UNKNOWN. |
+| Contract, checkout, active rental, check-in | MISSING | Generated tables contain candidate data; no application workflow code/routes.                                                       |
+| Fine/Salik handling                         | MISSING | Generated fine/toll mappings only; no import/allocation/billing API.                                                                |
+| Invoice, receipt, registers                 | MISSING | Generated accounting/staging mappings only; no application implementation.                                                          |
+| Frontend                                    | MISSING | No frontend project found.                                                                                                          |
+| Authentication/authorization                | MISSING | No application auth dependency/middleware found; generated user tables do not implement access control. Demo needs UNKNOWN.         |
 
 Complete route inventory: [API.md](API.md).
 
@@ -220,10 +228,8 @@ Reinspection confirms:
 
 Vehicle Master, Vehicle Tariff Group and Vehicle Group Tariff are each NEEDS CONFIRMATION for the full feature including writes. Read-only list/detail work is the least risky first implementation after approval; it does not establish write safety. See the operation-by-operation assessment and ordered plan in the feature analysis.
 
-
 ## Approved tariff API revision
 
 Creating a group name now assigns its identity ID and initializes all 17 pricing values to 0.00 atomically. GET `/vehicle-tariff-groups/` lists all groups; GET `/vehicle-tariff-groups/search?q=...` searches names separately. Name and rate updates use PATCH only; PUT was removed for tariffs. Get-by-ID and guarded delete remain. Existing database rows were not backfilled. Ten isolated API tests pass, including complete listing beyond 100 rows, automatic pricing initialization and removal of PUT.
-
 
 Latest tariff correction: main get-by-ID/PATCH return all group fields and PATCH accepts name plus rates. Twelve isolated API tests pass, including full-field editing and scoped development CORS. Existing MSSQL values were not changed by testing.

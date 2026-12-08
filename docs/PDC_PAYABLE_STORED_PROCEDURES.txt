@@ -1,0 +1,4379 @@
+PDC PAYABLE — STORED PROCEDURE DEFINITIONS
+Source: live MSSQL catalog, 2026-10-16
+Scope: procedure names matching PDCPay, or definitions containing PDCPayable.
+Includes shared clearance, report, and reference procedures that mention PDC Payable.
+Definitions exported only; none of these procedures were executed.
+
+Total: 38 procedures (18 dedicated; 20 shared/reference).
+
+CONTENTS
+
+PDC PAYABLE PROCEDURES
+dbo.GetPDCPayableLedgerByVoucher
+dbo.LedgerPostingIdByPDCpayableId
+dbo.PDCpayableCheckExistence
+dbo.PDCPayableMasterAdd
+dbo.PDCPayableMasterDelete
+dbo.PDCPayableMasterEdit
+dbo.PdcPayableMasterIdView
+dbo.PDCPayableMasterMax
+dbo.PDCPayableMasterView
+dbo.PDCPayableMasterViewAll
+dbo.PDCPayableMaxUnderVoucherType
+dbo.PDCPayableReferenceCheck
+dbo.PDCpayableRegisterSearch
+dbo.PdcpayableReportPrinting
+dbo.PdcPayableReportSearch
+dbo.PDCPayableVoucherCheckRreference
+dbo.PDCpayableVoucherPrinting
+dbo.PdcPaybleViewFromBillAllocation
+
+SHARED / REFERENCING PROCEDURES
+dbo.AccountLedgerCheckReferences
+dbo.AgeingReportFillByReceivable
+dbo.ChequeReportGridFill
+dbo.CustomerCheckreferenceAndDelete
+dbo.DayBook
+dbo.InvoiceNumberCombofillUnderVoucherType
+dbo.LedgerDetailsFillCorrespondingToledgerId
+dbo.PDCClearanceFillDetails
+dbo.PDCClearanceRegisterSearch
+dbo.PDCClearanceReportPrinting
+dbo.PDCClearanceReportSearch
+dbo.PDCClearanceVoucherPrinting
+dbo.SuffixPrefixSettingsDeleting
+dbo.SuffixPrefixSettingsEdit
+dbo.SupplierCheckreferenceAndDelete
+dbo.TaxReferenceDelete
+dbo.trial
+dbo.UserCreationReferenceDelete
+dbo.voucherSearch
+dbo.VoucherTypeChechReferences
+
+==========================================================================================
+PDC PAYABLE PROCEDURES
+==========================================================================================
+
+------------------------------------------------------------------------------------------
+dbo.GetPDCPayableLedgerByVoucher
+------------------------------------------------------------------------------------------
+CREATE PROCEDURE [dbo].[GetPDCPayableLedgerByVoucher]
+
+@voucherNo decimal(18,0),
+@voucherTypeId	decimal(18,0)
+
+AS
+BEGIN
+SELECT ledgerId FROM tbl_LedgerPosting WHERE VOUCHERNO = @voucherNo AND voucherTypeId = @voucherTypeId and credit > 0
+end
+GO
+
+------------------------------------------------------------------------------------------
+dbo.LedgerPostingIdByPDCpayableId
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[LedgerPostingIdByPDCpayableId]
+  
+-- Create date:<03-July-2013>
+-- Description: <Stored procedure  for Ledger PostingId By PDC payableId>
+
+@pdcPayableMasterId NUMERIC(18,0)
+AS
+DECLARE @voucherNo INT, @voucherTypeId INT, @ledgerId INT;
+SET @voucherNo = 
+(SELECT		voucherNo
+	FROM		tbl_PDCPayableMaster 
+	WHERE		pdcPayableMasterId = @pdcPayableMasterId)
+SET @voucherTypeId = 
+(SELECT		voucherTypeId
+	FROM		tbl_PDCPayableMaster 
+	WHERE		pdcPayableMasterId = @pdcPayableMasterId)
+SELECT ledgerPostingId
+FROM tbl_LedgerPosting
+WHERE voucherNo = @voucherNo AND  voucherTypeId = @voucherTypeId
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCpayableCheckExistence
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCpayableCheckExistence]
+
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to check the existance in PDCpayable >
+
+	@voucherNo VARCHAR(MAX),
+	@pdcPayableMasterId NUMERIC(18,0),
+	@voucherTypeId NUMERIC(18,0)
+AS
+	IF(SELECT COUNT(voucherNo) FROM tbl_PDCPayableMaster
+	WHERE voucherNo=@voucherNo AND voucherTypeId = @voucherTypeId
+	AND pdcPayableMasterId !=@pdcPayableMasterId ) >0
+	SELECT 0
+	ELSE
+	SELECT 1
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCPayableMasterAdd
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCPayableMasterAdd] 
+ 
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to add in PDCpayable master>
+
+ @voucherNo varchar(MAX) ,
+ @invoiceNo varchar(MAX) ,
+ @suffixPrefixId numeric(18,0) ,
+ @date datetime ,
+ @ledgerId numeric(18,0) ,
+ @amount decimal(18,5) ,
+ @chequeNo varchar(MAX) ,
+ @chequeDate datetime ,
+ @narration varchar(MAX) ,
+ @userId numeric(18,0) ,
+ @bankId numeric(18,0) ,
+ @voucherTypeId numeric(18,0) ,
+ @financialYearId numeric(18,0) ,
+ @extra1 varchar(MAX) ,
+ @extra2 varchar(MAX) 
+AS
+ INSERT INTO tbl_PDCPayableMaster
+ (
+			voucherNo,
+			invoiceNo,
+			suffixPrefixId,
+			date,
+			ledgerId,
+			amount,
+			chequeNo,
+			chequeDate,
+			narration,
+			userId,
+			bankId,
+			voucherTypeId,
+			financialYearId,
+			extraDate,
+			extra1,
+			extra2)
+VALUES
+ (
+			@voucherNo, 
+			@invoiceNo, 
+			@suffixPrefixId, 
+			@date, 
+			@ledgerId, 
+			@amount, 
+			@chequeNo, 
+			@chequeDate, 
+			@narration, 
+			@userId, 
+			@bankId, 
+			@voucherTypeId, 
+			@financialYearId, 
+			GETDATE(), 
+			@extra1, 
+			@extra2)
+			
+			select SCOPE_IDENTITY()
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCPayableMasterDelete
+------------------------------------------------------------------------------------------
+
+
+
+
+CREATE PROCEDURE [dbo].[PDCPayableMasterDelete]
+@pdcPayableMasterId numeric(18,0) ,
+@voucherTypeId numeric(18,0),
+@voucherNo varchar(max) 
+
+AS
+delete from tbl_PartyBalance where (voucherTypeId=@voucherTypeId and voucherNo=@voucherNo and referenceType='New')
+							OR (againstVoucherTypeId= @voucherTypeId and againstVoucherNo=@voucherNo and referenceType='Against')
+							OR (voucherTypeId=@voucherTypeId and voucherNo=@voucherNo and referenceType='OnAccount')
+							
+delete from tbl_PartyBalance_Unposted where (voucherTypeId=@voucherTypeId and voucherNo=@voucherNo and referenceType='New')
+							OR (againstVoucherTypeId= @voucherTypeId and againstVoucherNo=@voucherNo and referenceType='Against')
+							OR (voucherTypeId=@voucherTypeId and voucherNo=@voucherNo and referenceType='OnAccount')
+														
+delete from tbl_BankReconciliation where ledgerPostingId IN (select ledgerPostingId from tbl_LedgerPosting 
+																where voucherTypeId=@voucherTypeId and voucherNo=@voucherNo)
+delete from tbl_LedgerPosting where voucherTypeId=@voucherTypeId and voucherNo=@voucherNo
+DELETE FROM tbl_PDCPayableMaster WHERE pdcPayableMasterId= @pdcPayableMasterId
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCPayableMasterEdit
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCPayableMasterEdit] 
+
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to edit in PDCpayable master>
+
+ @pdcPayableMasterId numeric(18,0) ,
+ @voucherNo varchar(MAX) ,
+ @invoiceNo varchar(MAX) ,
+ @suffixPrefixId numeric(18,0) ,
+ @date datetime ,
+ @ledgerId numeric(18,0) ,
+ @amount decimal(18,5) ,
+ @chequeNo varchar(MAX) ,
+ @chequeDate datetime ,
+ @narration varchar(MAX) ,
+ @userId numeric(18,0) ,
+ @bankId numeric(18,0) ,
+ @voucherTypeId numeric(18,0) ,
+ @financialYearId numeric(18,0) ,
+ @extra1 varchar(MAX) ,
+ @extra2 varchar(MAX)
+AS
+UPDATE    tbl_PDCPayableMaster
+SET voucherNo = @voucherNo,
+			invoiceNo = @invoiceNo,
+			suffixPrefixId = @suffixPrefixId,
+			date = @date,
+			ledgerId = @ledgerId,
+			amount = @amount,
+			chequeNo = @chequeNo,
+			chequeDate = @chequeDate,
+			narration = @narration,
+			userId = @userId,
+			bankId = @bankId,
+			voucherTypeId = @voucherTypeId,
+			financialYearId = @financialYearId,
+			extra1 = @extra1,
+			extra2 = @extra2 
+WHERE pdcPayableMasterId= @pdcPayableMasterId
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PdcPayableMasterIdView
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PdcPayableMasterIdView]
+ 
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to view in PDCpayable master>
+
+@voucherTypeId numeric(18, 0),
+@voucherNo varchar(MAX)
+AS
+SELECT tbl_PDCPayableMaster.pdcPayableMasterId
+FROM tbl_PDCPayableMaster
+ WHERE voucherTypeId=@voucherTypeId 
+AND voucherNo=@voucherNo
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCPayableMasterMax
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCPayableMasterMax] 
+ 
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to get the maximum in PDCpayable master>
+
+ AS
+SELECT ISNULL( MAX(pdcPayableMasterId+1),1)
+ FROM tbl_PDCPayableMaster
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCPayableMasterView
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCPayableMasterView]
+ 
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to view in PDCpayable master>
+
+ @pdcPayableMasterId numeric(18,0)
+AS
+ SELECT 
+			pdcPayableMasterId,
+			voucherNo,
+			invoiceNo,
+			suffixPrefixId,
+			CONVERT(VARCHAR(MAX),date,106) as date,
+			ledgerId, CAST(ROUND(amount, 2) AS DECIMAL(18, 2)) AS amount,
+			chequeNo,
+			chequeDate,
+			narration,
+			userId,
+			bankId,
+			voucherTypeId,
+			financialYearId,
+			extraDate,
+			extra1,
+			extra2 FROM tbl_PDCPayableMaster WHERE pdcPayableMasterId= @pdcPayableMasterId
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCPayableMasterViewAll
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCPayableMasterViewAll]
+ 
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to view all in PDCpayable master>
+
+AS 
+SELECT 
+			pdcPayableMasterId,
+			voucherNo,
+			invoiceNo,
+			suffixPrefixId,
+			date,
+			ledgerId,
+			amount,
+			chequeNo,
+			chequeDate,
+			narration,
+			userId,
+			bankId,
+			voucherTypeId,
+			financialYearId,
+			extraDate,
+			extra1,
+			extra2 FROM tbl_PDCPayableMaster
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCPayableMaxUnderVoucherType
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCPayableMaxUnderVoucherType] 
+ 
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to get the maximum in PDCpayable master under a voucher type>
+
+@voucherTypeId NUMERIC(18,0)
+ AS
+SELECT ISNULL( MAX(CAST (voucherNo AS NUMERIC(18,0))),0)
+ FROM tbl_PDCPayableMaster
+ WHERE voucherTypeId=@voucherTypeId
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCPayableReferenceCheck
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCPayableReferenceCheck]
+ 
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to check the refernce in PDCpayable >
+
+@pdcPayableMasterId DECIMAL(18,0),
+@voucherTypeId DECIMAL(18,0)
+AS	
+if exists(
+	(SELECT againstId FROM tbl_PDCClearanceMaster as PDCL 
+	
+	WHERE PDCL.againstId =@pdcPayableMasterId AND PDCL.voucherTypeId=@voucherTypeId)
+  )
+BEGIN
+	SELECT 'true'
+END
+ELSE
+BEGIN
+	SELECT 'false'
+END
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCpayableRegisterSearch
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCpayableRegisterSearch]
+	@voucherNo varchar(MAX),
+	@fromDate datetime,
+	@toDate datetime,
+	@ledgerName VARCHAR(MAX)
+
+AS
+
+SELECT 
+			A.pdcPayableMasterId,
+			A.invoiceNo,
+			A.suffixPrefixId,
+			CONVERT(VARCHAR(MAX),A.date,106) as date, 
+			convert(decimal(18,2),A.amount,2)as amount,
+			A.narration,
+			A.userId,
+			A.voucherTypeId,
+			A.financialYearId,
+			A.extraDate,
+			A.extra1,
+			A.extra2,
+			B.ledgerName,
+			A.chequeDate,
+			C.voucherTypeName
+			FROM tbl_PDCPayableMaster A
+INNER JOIN
+                      tbl_AccountLedger B ON A.ledgerId = B.ledgerId
+					  inner join tbl_VoucherType C on A.voucherTypeId=C.voucherTypeId
+WHERE (A.date BETWEEN @fromDate and @toDate) 
+AND (A.invoiceNo  LIKE (CASE WHEN @voucherNo = '' THEN A.invoiceNo ELSE @voucherNo + '%' END)) 
+AND 
+         (B.ledgerName = (CASE WHEN @ledgerName = 'All' THEN B.ledgerName ELSE @ledgerName END))
+		 ORDER BY A.pdcPayableMasterId DESC
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PdcpayableReportPrinting
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PdcpayableReportPrinting]
+@companyId NUMERIC(18, 0),
+@fromDate datetime,
+@toDate datetime,
+@voucherTypeName VARCHAR(MAX),
+@ledgerName VARCHAR(MAX),
+@chequeDateFrom datetime,
+@chequeDateTo datetime,
+@status varchar(50),
+@chequeNo varchar(Max),
+@voucherNo varchar(Max)
+
+AS
+	
+SELECT     companyName, address as adderss, phone, logo,emailId
+FROM         tbl_Company
+WHERE     (companyId = @companyId)
+IF (@status='All')
+BEGIN
+	select DISTINCT PDC.pdcPayableMasterId,	PDC.chequeDate,
+			VT.voucherTypeName as voucherTypeName,
+		    PDC.invoiceNo as voucherNo,
+			CONVERT(VARCHAR(MAX),PDC.date,106) AS date,
+			convert(decimal(18,2),amount,2) as amount,
+			PDC.narration as Narration,AL.ledgerName as ledgerName,
+			CONVERT(VARCHAR(MAX),PDC.chequeDate,106) as checkDate,PDC.chequeNo as chequeNo
+			    from tbl_PDCPayableMaster as PDC 
+			inner join tbl_VoucherType as VT on PDC.voucherTypeId=VT.voucherTypeId
+			inner join tbl_User as U on PDC.userId=U.userId
+			inner join tbl_AccountLedger as AL on PDC.ledgerId=AL.ledgerId
+			WHERE (PDC.date between @fromDate and @toDate) AND (PDC.chequeDate between @chequeDateFrom and @chequeDateTo)
+			AND(PDC.voucherNo  LIKE (CASE WHEN @voucherNo = '' THEN PDC.voucherNo ELSE @voucherNo + '%' END))
+			AND (VT.voucherTypeName=(CASE WHEN @voucherTypeName = 'All' THEN VT.voucherTypeName ELSE @voucherTypeName END)) 
+			AND (PDC.chequeNo  LIKE (CASE WHEN @chequeNo = '' THEN PDC.chequeNo ELSE @chequeNo + '%' END))
+			AND (AL.ledgerName = (CASE WHEN @ledgerName = 'All' THEN AL.ledgerName ELSE @ledgerName END))
+			ORDER BY chequeDate
+				
+END    
+	
+ELSE IF (@status='Pending')
+BEGIN
+			select DISTINCT PDC.pdcPayableMasterId,PDC.chequeDate,
+			
+			VT.voucherTypeName as voucherTypeName,
+		    PDC.invoiceNo as voucherNo,
+			CONVERT(VARCHAR(MAX),PDC.date,106) AS date,
+			convert(decimal(18,2),amount,2) as amount,
+			PDC.narration as Narration,AL.ledgerName as ledgerName,
+			CONVERT(VARCHAR(MAX),PDC.chequeDate,106) as checkDate,PDC.chequeNo as chequeNo
+			from tbl_PDCPayableMaster as PDC 
+			inner join tbl_VoucherType as VT on PDC.voucherTypeId=VT.voucherTypeId
+			inner join tbl_User as U on PDC.userId=U.userId
+			inner join tbl_AccountLedger as AL on PDC.ledgerId=AL.ledgerId
+			left outer join tbl_PDCClearanceMaster as PDCCL on PDC.ledgerId=PDCCL.ledgerId
+			 WHERE pdcPayableMasterId in (SELECT pdcPayableMasterId  
+			FROM tbl_PDCPayableMaster EXCEPT (SELECT againstId FROM tbl_PDCClearanceMaster))
+		    AND (PDC.date between @fromDate and @toDate) AND (PDC.chequeDate between @chequeDateFrom and @chequeDateTo)
+			AND(PDC.voucherNo  LIKE (CASE WHEN @voucherNo = '' THEN PDC.voucherNo ELSE @voucherNo + '%' END))
+			AND (VT.voucherTypeName=(CASE WHEN @voucherTypeName = 'All' THEN VT.voucherTypeName ELSE @voucherTypeName END)) 
+			AND (PDC.chequeNo  LIKE (CASE WHEN @chequeNo = '' THEN PDC.chequeNo ELSE @chequeNo + '%' END))
+			AND (AL.ledgerName = (CASE WHEN @ledgerName = 'All' THEN AL.ledgerName ELSE @ledgerName END))
+			ORDER BY chequeDate
+END
+ELSE IF (@status='Cleared')
+BEGIN
+	select DISTINCT PDC.pdcPayableMasterId,PDC.chequeDate,
+			
+			VT.voucherTypeName as voucherTypeName,
+		    PDC.invoiceNo as voucherNo,
+			CONVERT(VARCHAR(MAX),PDC.date,106) AS date,
+			convert(decimal(18,2),amount,2) as amount,
+			PDC.narration as Narration,AL.ledgerName as ledgerName,
+			CONVERT(VARCHAR(MAX),PDC.chequeDate,106) as checkDate,PDC.chequeNo as chequeNo
+			from tbl_PDCPayableMaster as PDC inner join tbl_VoucherType as VT on PDC.voucherTypeId=VT.voucherTypeId
+			inner join tbl_User as U on PDC.userId=U.userId
+		
+			inner join tbl_AccountLedger as AL on PDC.ledgerId=AL.ledgerId
+
+			inner join tbl_PDCClearanceMaster as PDCCL on PDC.pdcPayableMasterId=PDCCL.againstId
+			
+			WHERE status='Cleared' and PDC.voucherTypeId=PDCCL.voucherTypeId
+			
+			AND (PDC.date between @fromDate and @toDate) AND (PDC.chequeDate between @chequeDateFrom and @chequeDateTo)
+
+			AND(PDC.voucherNo  LIKE (CASE WHEN @voucherNo = '' THEN PDC.voucherNo ELSE @voucherNo + '%' END))
+			AND (VT.voucherTypeName=(CASE WHEN @voucherTypeName = 'All' THEN VT.voucherTypeName ELSE @voucherTypeName END)) 
+			AND (PDC.chequeNo  LIKE (CASE WHEN @chequeNo = '' THEN PDC.chequeNo ELSE @chequeNo + '%' END))
+			AND (AL.ledgerName = (CASE WHEN @ledgerName = 'All' THEN AL.ledgerName ELSE @ledgerName END))
+			ORDER BY chequeDate
+		
+END
+
+ELSE IF (@status='Bounced')
+BEGIN
+
+	select DISTINCT PDC.pdcPayableMasterId,PDC.chequeDate,
+			
+			VT.voucherTypeName as voucherTypeName,
+		    PDC.invoiceNo as voucherNo,
+			CONVERT(VARCHAR(MAX),PDC.date,106) AS date,
+			convert(decimal(18,2),amount,2) as amount,
+			PDC.narration as Narration,AL.ledgerName as ledgerName,
+			CONVERT(VARCHAR(MAX),PDC.chequeDate,106) as checkDate,PDC.chequeNo as chequeNo
+	
+			from tbl_PDCPayableMaster as PDC inner join tbl_VoucherType as VT on PDC.voucherTypeId=VT.voucherTypeId
+			inner join tbl_User as U on PDC.userId=U.userId
+		
+			inner join tbl_AccountLedger as AL on PDC.ledgerId=AL.ledgerId
+
+			inner join tbl_PDCClearanceMaster as PDCCL on PDC.pdcPayableMasterId=PDCCL.againstId
+						  WHERE status='Bounced' and PDC.voucherTypeId=PDCCL.voucherTypeId
+		
+			AND (PDC.date between @fromDate and @toDate) AND (PDC.chequeDate between @chequeDateFrom and @chequeDateTo)
+
+			AND(PDC.voucherNo  LIKE (CASE WHEN @voucherNo = '' THEN PDC.voucherNo ELSE @voucherNo + '%' END))
+			AND (VT.voucherTypeName=(CASE WHEN @voucherTypeName = 'All' THEN VT.voucherTypeName ELSE @voucherTypeName END)) 
+			AND (PDC.chequeNo  LIKE (CASE WHEN @chequeNo = '' THEN PDC.chequeNo ELSE @chequeNo + '%' END))
+			AND (AL.ledgerName = (CASE WHEN @ledgerName = 'All' THEN AL.ledgerName ELSE @ledgerName END))
+			ORDER BY chequeDate
+			
+END
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PdcPayableReportSearch
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PdcPayableReportSearch] 
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to search in PDCpayable report>
+@fromDate datetime,
+@toDate datetime,
+@voucherTypeName VARCHAR(MAX),
+@ledgerName VARCHAR(MAX),
+@chequeDateFrom datetime,
+@chequeDateTo datetime,
+@status varchar(50),
+@chequeNo varchar(Max),
+@voucherNo varchar(Max)
+
+AS
+
+IF (@status='All')
+BEGIN
+select DISTINCT PDC.pdcPayableMasterId,
+			VT.voucherTypeName as voucherTypeName,
+		    PDC.invoiceNo as invoiceNo,
+			CONVERT(VARCHAR(MAX),PDC.date,106) AS date,
+			AL.ledgerName as ledgerName,PDC.chequeNo as chequeNo,CONVERT(VARCHAR(MAX),PDC.chequeDate,106) as checkDate,
+			convert(decimal(18,2),amount,2) as amount,PDC.narration as Narration,
+			U.userName
+		    from tbl_PDCPayableMaster as PDC 
+			inner join tbl_VoucherType as VT on PDC.voucherTypeId=VT.voucherTypeId
+			inner join tbl_User as U on PDC.userId=U.userId
+			inner join tbl_AccountLedger as AL on PDC.ledgerId=AL.ledgerId
+WHERE (PDC.date between @fromDate and @toDate) AND (PDC.chequeDate between @chequeDateFrom and @chequeDateTo)
+AND(PDC.voucherNo  LIKE (CASE WHEN @voucherNo = '' THEN PDC.voucherNo ELSE @voucherNo + '%' END))
+			AND (VT.voucherTypeName=(CASE WHEN @voucherTypeName = 'All' THEN VT.voucherTypeName ELSE @voucherTypeName END)) 
+			AND (PDC.chequeNo  LIKE (CASE WHEN @chequeNo = '' THEN PDC.chequeNo ELSE @chequeNo + '%' END))
+			AND (AL.ledgerName = (CASE WHEN @ledgerName = 'All' THEN AL.ledgerName ELSE @ledgerName END))
+			ORDER BY PDC.pdcPayableMasterId DESC				
+				
+END    		
+
+ELSE IF (@status='Pending')
+BEGIN
+select DISTINCT PDC.pdcPayableMasterId,		
+			VT.voucherTypeName as voucherTypeName,
+		    PDC.invoiceNo as invoiceNo,
+			CONVERT(VARCHAR(MAX),PDC.date,106) AS date,
+			AL.ledgerName as ledgerName,PDC.chequeNo as chequeNo,CONVERT(VARCHAR(MAX),PDC.chequeDate,106) as checkDate,
+			convert(decimal(18,2),amount,2) as amount,PDC.narration as Narration,
+			U.userName
+			from tbl_PDCPayableMaster as PDC 
+			inner join tbl_VoucherType as VT on PDC.voucherTypeId=VT.voucherTypeId
+			inner join tbl_User as U on PDC.userId=U.userId
+			inner join tbl_AccountLedger as AL on PDC.ledgerId=AL.ledgerId
+			full outer join tbl_PDCClearanceMaster as PDCCL on PDC.ledgerId=PDCCL.ledgerId
+			WHERE pdcPayableMasterId in (SELECT pdcPayableMasterId  
+			FROM tbl_PDCPayableMaster WHERE pdcPayableMasterId NOT IN (SELECT againstId FROM tbl_PDCClearanceMaster WHERE type = 'PDC Payable'))
+		    AND (PDC.date between @fromDate and @toDate) AND (PDC.chequeDate between @chequeDateFrom and @chequeDateTo)
+			AND(PDC.voucherNo  LIKE (CASE WHEN @voucherNo = '' THEN PDC.voucherNo ELSE @voucherNo + '%' END))
+			AND (VT.voucherTypeName=(CASE WHEN @voucherTypeName = 'All' THEN VT.voucherTypeName ELSE @voucherTypeName END)) 
+			AND (PDC.chequeNo  LIKE (CASE WHEN @chequeNo = '' THEN PDC.chequeNo ELSE @chequeNo + '%' END))
+			AND (AL.ledgerName = (CASE WHEN @ledgerName = 'All' THEN AL.ledgerName ELSE @ledgerName END))			
+			
+END
+ELSE IF (@status='Cleared')
+BEGIN
+select DISTINCT PDC.pdcPayableMasterId,
+			
+			VT.voucherTypeName as voucherTypeName,
+		    PDC.invoiceNo as invoiceNo,
+			CONVERT(VARCHAR(MAX),PDC.date,106) AS date,
+			AL.ledgerName as ledgerName,PDC.chequeNo as chequeNo,CONVERT(VARCHAR(MAX),PDC.chequeDate,106) as checkDate,
+			convert(decimal(18,2),amount,2) as amount,PDC.narration as Narration,
+			U.userName
+			from tbl_PDCPayableMaster as PDC inner join tbl_VoucherType as VT on PDC.voucherTypeId=VT.voucherTypeId
+			inner join tbl_User as U on PDC.userId=U.userId
+			inner join tbl_AccountLedger as AL on PDC.ledgerId=AL.ledgerId
+			inner join tbl_PDCClearanceMaster as PDCCL on PDC.pdcPayableMasterId=PDCCL.againstId
+			WHERE status='Cleared'
+			AND PDCCL.againstId=PDC.pdcPayableMasterId
+			AND (PDC.date between @fromDate and @toDate) AND (PDC.chequeDate between @chequeDateFrom and @chequeDateTo)
+			AND(PDC.voucherNo  LIKE (CASE WHEN @voucherNo = '' THEN PDC.voucherNo ELSE @voucherNo + '%' END))
+			AND (VT.voucherTypeName=(CASE WHEN @voucherTypeName = 'All' THEN VT.voucherTypeName ELSE @voucherTypeName END)) 
+			AND (PDC.chequeNo  LIKE (CASE WHEN @chequeNo = '' THEN PDC.chequeNo ELSE @chequeNo + '%' END))
+			AND (AL.ledgerName = (CASE WHEN @ledgerName = 'All' THEN AL.ledgerName ELSE @ledgerName END))
+		
+END
+
+ELSE IF (@status='Bounced')
+BEGIN
+
+select DISTINCT PDC.pdcPayableMasterId,
+			
+			VT.voucherTypeName as voucherTypeName,
+		    PDC.invoiceNo as invoiceNo,
+			CONVERT(VARCHAR(MAX),PDC.date,106) AS date,
+			AL.ledgerName as ledgerName,PDC.chequeNo as chequeNo,CONVERT(VARCHAR(MAX),PDC.chequeDate,106) as checkDate,
+			convert(decimal(18,2),amount,2) as amount,PDC.narration as Narration,
+			U.userName
+			from tbl_PDCPayableMaster as PDC inner join tbl_VoucherType as VT on PDC.voucherTypeId=VT.voucherTypeId
+			inner join tbl_User as U on PDC.userId=U.userId
+			inner join tbl_AccountLedger as AL on PDC.ledgerId=AL.ledgerId
+			inner join tbl_PDCClearanceMaster as PDCCL on PDC.pdcPayableMasterId=PDCCL.againstId
+			  WHERE status='Bounced' 
+			  AND PDCCL.againstId=PDC.pdcPayableMasterId
+			AND (PDC.date between @fromDate and @toDate) AND (PDC.chequeDate between @chequeDateFrom and @chequeDateTo)
+			AND(PDC.voucherNo  LIKE (CASE WHEN @voucherNo = '' THEN PDC.voucherNo ELSE @voucherNo + '%' END))
+			AND (VT.voucherTypeName=(CASE WHEN @voucherTypeName = 'All' THEN VT.voucherTypeName ELSE @voucherTypeName END)) 
+			AND (PDC.chequeNo  LIKE (CASE WHEN @chequeNo = '' THEN PDC.chequeNo ELSE @chequeNo + '%' END))
+			AND (AL.ledgerName = (CASE WHEN @ledgerName = 'All' THEN AL.ledgerName ELSE @ledgerName END))
+			
+END
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCPayableVoucherCheckRreference
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCPayableVoucherCheckRreference]
+ 
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to check PDCpayable voucher reference>
+
+@pdcPayableMasterId DECIMAL,
+@voucherTypeId DECIMAL
+AS
+
+IF	((SELECT  COUNT( tbl_BankReconciliation.reconcileId) FROM  tbl_LedgerPosting 
+
+		INNER JOIN   tbl_PDCPayableMaster ON tbl_LedgerPosting.voucherNo = tbl_PDCPayableMaster.pdcPayableMasterId 
+		AND  tbl_LedgerPosting.ledgerId = tbl_PDCPayableMaster.ledgerId 
+		INNER JOIN  tbl_BankReconciliation ON tbl_LedgerPosting.ledgerPostingId = tbl_BankReconciliation.ledgerPostingId
+		WHERE     (tbl_LedgerPosting.voucherTypeId = @voucherTypeId) and pdcPayableMasterId=@pdcPayableMasterId)>0)
+	 BEGIN
+		SELECT 'true'
+	 END
+	 ELSE
+	 BEGIN
+		SELECT 'false'
+	 END
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCpayableVoucherPrinting
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCpayableVoucherPrinting]
+
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to print  PDCpayable voucher>
+
+@companyId NUMERIC(18, 0),
+@pdcPayableMasterId NUMERIC(18,0)
+AS
+SELECT     companyName, address, phone, logo,emailId
+FROM         tbl_Company
+WHERE     (companyId = @companyId)
+
+SELECT     tbl_AccountLedger.ledgerId, tbl_AccountLedger.ledgerName as AccountName, tbl_PDCPayableMaster.pdcPayableMasterId,
+                      tbl_PDCPayableMaster.invoiceNo as VoucherNo, CONVERT(VARCHAR(Max),tbl_PDCPayableMaster.date,106)AS date, tbl_PDCPayableMaster.ledgerId AS Expr1, tbl_PDCPayableMaster.amount, 
+                      tbl_PDCPayableMaster.chequeNo,CONVERT(VARCHAR(max), tbl_PDCPayableMaster.chequeDate,106)AS ChequeDate, tbl_PDCPayableMaster.narration,
+				(select ledgerName from tbl_AccountLedger where tbl_AccountLedger.ledgerId=tbl_PDCPayableMaster.bankId)  as Bank 
+FROM tbl_PDCPayableMaster INNER JOIN tbl_AccountLedger
+ ON tbl_PDCPayableMaster.ledgerId =  tbl_AccountLedger.ledgerId
+
+WHERE     (tbl_PDCPayableMaster.pdcPayableMasterId = @pdcPayableMasterId)
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PdcPaybleViewFromBillAllocation
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PdcPaybleViewFromBillAllocation]
+ 
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to view  PDCpayable from bill allocation>
+
+@voucherTypeId numeric(18, 0),
+@voucherNo varchar(MAX)
+AS
+	
+SELECT tbl_PDCPayableMaster.voucherNo, 
+tbl_PDCPayableMaster.date,
+tbl_AccountLedger.ledgerId,
+tbl_PDCPayableMaster.amount,
+tbl_PDCPayableMaster.chequeNo,
+tbl_PDCPayableMaster.chequeDate,
+tbl_PDCPayableMaster.bankId,
+tbl_PDCPayableMaster.narration
+FROM tbl_PDCPayableMaster
+INNER JOIN tbl_AccountLedger
+ON tbl_AccountLedger.ledgerId=tbl_PDCPayableMaster.ledgerId
+WHERE voucherTypeId=@voucherTypeId 
+AND voucherNo=@voucherNo
+GO
+
+==========================================================================================
+SHARED / REFERENCING PROCEDURES
+==========================================================================================
+
+------------------------------------------------------------------------------------------
+dbo.AccountLedgerCheckReferences
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[AccountLedgerCheckReferences]
+	
+  
+-- Create date:<01-March-2013>
+-- Description: <Stored procedure to check existance of ledger for updation>
+	
+	 @ledgerId NUMERIC(18,0)
+
+   AS
+  IF NOT EXISTS (SELECT taxId FROM tbl_Tax WHERE taxName=(SELECT ledgerName FROM tbl_AccountLedger WHERE ledgerId=@ledgerId))
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_AdvancePayment WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_SalaryVoucherMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ServiceMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_DailySalaryVoucherMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_JournalDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ReceiptDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ReceiptMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ContraMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ContraDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PaymentMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_CreditNoteDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PDCReceivableMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PDCPayableMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_DebitNoteDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PurchaseMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_AdditionalCost WHERE ledgerId=@ledgerId)  
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_SalesQuotationMaster WHERE ledgerId=@ledgerId)  
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PurchaseOrderMaster WHERE ledgerId=@ledgerId) 
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PaymentMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PDCClearanceMaster WHERE ledgerId=@ledgerId)
+  BEGIN
+  DELETE FROM tbl_AccountLedger WHERE ledgerId=@ledgerId
+  END
+GO
+
+------------------------------------------------------------------------------------------
+dbo.AgeingReportFillByReceivable
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[AgeingReportFillByReceivable]
+		
+  
+-- Create date:<03-March-2013>
+-- Description: <Stored procedure to AgeingReport Fill By Receivable>
+
+    @ageingDate DATETIME,          
+    @status VARCHAR(50),
+    @ledgerId VARCHAR(50),
+    @ledgerBy VARCHAR(50)
+
+	
+AS
+
+
+
+	DECLARE @noOfDecimalPlace INT        
+	SELECT @noOfDecimalPlace=noOfDecimalPlaces   FROM  tbl_Currency
+
+	declare @vouchertype VARCHAR(MAX)
+	-------------------------------------------------------------------------------------------------------------------------------------------------
+	-------------------------------------------------------------------------------------------------------------------------------------------------
+	IF @status='ledger' 
+	BEGIN
+		SELECT  
+		        row_number() over(order by cast(ledgerId as int)) as [Sl NO],
+				[Account Ledger] ,
+				ledgerId,
+				masterId,voucherTypeId,typeOfVoucher,
+				SUM(Amt1) AS [1 to 30],
+				SUM(Amt2) AS [31 to 60],
+				SUM(Amt3) AS [61 to 90],
+				SUM(Amt4) AS [90 above]
+		FROM
+		(
+			SELECT 
+			ledgerName AS [Account Ledger] ,
+				ledgerId,
+				masterId,voucherTypeId,typeOfVoucher,
+				--Diff,
+				
+				CASE WHEN CAST(Diff AS DECIMAL(24,2)) BETWEEN 1 AND 30 THEN 
+					CAST( ROUND(ISNULL(SUM(Amount),0),@noOfDecimalPlace)AS DECIMAL(24,2)) ELSE 0 END AS Amt1, --Amount
+				CASE WHEN CAST(Diff AS DECIMAL(24,2)) BETWEEN 31 AND 60 THEN 
+					CAST( ROUND(ISNULL(SUM(Amount),0),@noOfDecimalPlace)AS DECIMAL(24,2)) ELSE 0 END AS Amt2,
+				CASE WHEN CAST(Diff AS DECIMAL(24,2)) BETWEEN 61 AND 90 THEN 
+					CAST( ROUND(ISNULL(SUM(Amount),0),@noOfDecimalPlace)AS DECIMAL(24,2)) ELSE 0 END AS Amt3, 
+				CASE WHEN CAST(Diff AS DECIMAL(24,2)) > 90 THEN 
+					CAST( ROUND(ISNULL(SUM(Amount),0),@noOfDecimalPlace)AS DECIMAL(24,2)) ELSE 0 END AS Amt4 
+				FROM (
+					SELECT 
+					AL.ledgerName,
+						AL.ledgerId,
+						'' AS masterId,VT.voucherTypeId,VT.typeOfVoucher,
+						(((PB.debit)/
+							(
+							-------------------------------------------------------------------------------------------------------------------------------------------
+								SELECT TOP 1 rate from tbl_ExchangeRate  WHERE 
+									date=(ISNULL(
+										(SELECT TOP 1 MAX(date) FROM tbl_ExchangeRate WHERE date<=PB.date ),
+										(SELECT TOP 1 MIN(date) FROM tbl_ExchangeRate)))          
+							-------------------------------------------------------------------------------------------------------------------------------------------
+							)
+						)-
+						(SELECT  ISNULL(SUM(credit),0) 
+							FROM (
+								SELECT  (PB1.credit)/
+								(
+								-------------------------------------------------------------------------------------------------------------------------------------------
+								SELECT TOP 1 rate from tbl_ExchangeRate  WHERE  
+									date=(ISNULL(
+										(SELECT TOP 1 MAX(date) FROM tbl_ExchangeRate WHERE  date<=PB1.date),
+										(SELECT TOP 1 MIN(date) FROM tbl_ExchangeRate )))          
+								-------------------------------------------------------------------------------------------------------------------------------------------
+								)AS credit 
+							FROM tbl_PartyBalance AS PB1
+							WHERE PB1.voucherTypeId=PB.voucherTypeId AND PB1.voucherNo=PB.voucherNo AND PB1.ledgerId=PB.ledgerId  
+							) AS T1
+						))AS Amount,
+						datediff(dd, (SELECT DATEADD(Day, LP.creditPeriod, PB.date)), @ageingDate) AS Diff
+					FROM  tbl_LedgerPosting  AS PB 
+			INNER JOIN tbl_PartyBalance AS LP ON PB.ledgerId = LP.ledgerId AND PB.voucherNo=LP.voucherNo
+					INNER JOIN tbl_AccountLedger AS AL ON PB.ledgerId = AL.ledgerId
+					INNER JOIN tbl_VoucherType AS VT ON PB.voucherTypeId = VT.voucherTypeId
+					WHERE
+						datediff(dd, (SELECT DATEADD(Day, LP.creditPeriod, PB.date)), @ageingDate)>0 -- between 1 and 30
+						AND (PB.ledgerId = (CASE WHEN @ledgerId = 0 THEN PB.ledgerId ELSE @ledgerId END))
+						AND LOWER(LP.referenceType)='new'
+						AND (VT.typeOfVoucher='Journal Voucher' OR VT.typeOfVoucher='PDC Payable'  OR VT.typeOfVoucher='Payment Voucher'  OR VT.typeOfVoucher='Sales Invoice' OR VT.typeOfVoucher='Creadit Note' OR VT.typeOfVoucher='Debit Note')
+						AND PB.debit>0 
+			)AS TEMP
+			GROUP BY ledgerName,ledgerId,masterId, Diff,voucherTypeId,typeOfVoucher
+			HAVING CAST( ROUND(ISNULL(SUM(Amount),0),@noOfDecimalPlace)AS DECIMAL(24,2))>0
+		)AS CURRTMP 
+		GROUP BY [Account Ledger],ledgerId, masterId,voucherTypeId,typeOfVoucher
+	END
+			-------------------------------------------------------------------------------------------------------------------------------------------------
+			-------------------------------------------------------------------------------------------------------------------------------------------------
+		
+	ELSE 
+
+
+	BEGIN
+	SELECT  
+	            row_number() over(order by cast(masterId as int)) as [Sl NO],
+				[Account Ledger] ,
+				ledgerId,
+				masterId,voucherTypeId,typeOfVoucher,
+				Date,
+				[Voucher Type],
+				[Voucher No],
+				SUM(Amt1) AS [1 to 30],
+				SUM(Amt2) AS [31 to 60],
+				SUM(Amt3) AS [61 to 90],
+				SUM(Amt4) AS [90 above],
+				Narration 
+		FROM
+		(
+			SELECT 
+			ledgerName AS [Account Ledger] ,
+				'' AS ledgerId,
+				masterId,voucherTypeId,typeOfVoucher,
+				voucherTypeName AS [Voucher Type],
+				voucherNo AS [Voucher No],
+				CASE WHEN CAST(Diff AS DECIMAL(24,2)) BETWEEN 1 AND 30 THEN 
+					CAST( ROUND(ISNULL(SUM(Amount),0),@noOfDecimalPlace)AS DECIMAL(24,2)) ELSE 0 END AS Amt1, 
+				CASE WHEN CAST(Diff AS DECIMAL(24,2)) BETWEEN 31 AND 60 THEN 
+					CAST( ROUND(ISNULL(SUM(Amount),0),@noOfDecimalPlace)AS DECIMAL(24,2)) ELSE 0 END AS Amt2,
+				CASE WHEN CAST(Diff AS DECIMAL(24,2)) BETWEEN 61 AND 90 THEN 
+					CAST( ROUND(ISNULL(SUM(Amount),0),@noOfDecimalPlace)AS DECIMAL(24,2)) ELSE 0 END AS Amt3, 
+				CASE WHEN CAST(Diff AS DECIMAL(24,2)) > 90 THEN 
+					CAST( ROUND(ISNULL(SUM(Amount),0),@noOfDecimalPlace)AS DECIMAL(24,2)) ELSE 0 END AS Amt4,
+				REPLACE(CONVERT(VARCHAR(11), Date, 106), ' ', '-') AS Date,
+				narration AS Narration
+			FROM 
+				(SELECT 
+				AL.ledgerName,
+					PB.ledgerId,
+					COALESCE(JM.journalMasterId,PM.salesMasterId,PR.pdcPayableMasterId,RM.paymentMasterId,CN.creditNoteMasterId,DN.debitNoteMasterId,0) AS masterId,VT.voucherTypeId,VT.typeOfVoucher,
+					VT.voucherTypeName ,
+					COALESCE(PB.voucherNo,JM.invoiceNo,PR.invoiceNo,RM.invoiceNo,PM.invoiceNo,CN.voucherNo,DN.voucherNo) AS voucherNo,
+					((PB.debit)/
+						(
+						-------------------------------------------------------------------------------------------------------------------------------------------
+							SELECT TOP 1 rate from tbl_ExchangeRate  WHERE 
+						date=(ISNULL(
+								(SELECT TOP 1 MAX(date) FROM tbl_ExchangeRate WHERE  date<=PB.date),
+								(SELECT TOP 1 MIN(date) FROM tbl_ExchangeRate )))          
+						-------------------------------------------------------------------------------------------------------------------------------------------
+						)
+					)-
+					(SELECT  ISNULL(SUM(credit),0) 
+					FROM (
+						SELECT  (PB1.credit)/
+						(
+						-------------------------------------------------------------------------------------------------------------------------------------------
+							SELECT TOP 1 rate from tbl_ExchangeRate  WHERE 
+						date=(ISNULL(
+								(SELECT TOP 1 MAX(date) FROM tbl_ExchangeRate WHERE  date<=PB1.date),
+								(SELECT TOP 1 MIN(date) FROM tbl_ExchangeRate )))     
+						-------------------------------------------------------------------------------------------------------------------------------------------
+						)AS credit 
+						FROM tbl_PartyBalance AS PB1
+						WHERE PB1.voucherTypeId=PB.voucherTypeId AND PB1.voucherNo=PB.voucherNo 
+							AND PB1.ledgerId=PB.ledgerId 
+							
+						)AS T2 
+					) AS Amount,
+					COALESCE(PM.date,JM.date,PR.date,RM.date,CN.date,DN.date) AS Date,
+					PM.narration AS Narration,
+					datediff(dd, (SELECT DATEADD(Day, LP.creditPeriod, PB.date)), @ageingDate) AS Diff		
+				    FROM  tbl_LedgerPosting  AS PB 
+			        INNER JOIN tbl_PartyBalance AS LP ON PB.ledgerId = LP.ledgerId 
+				    INNER JOIN tbl_AccountLedger AS AL ON PB.ledgerId = AL.ledgerId
+					INNER JOIN tbl_VoucherType AS VT ON PB.voucherTypeId = VT.voucherTypeId 
+					LEFT OUTER JOIN 
+					tbl_SalesMaster AS PM ON VT.voucherTypeId = PM.voucherTypeId  AND  VT.typeOfVoucher='Sales Invoice' AND PB.voucherNo=PM.voucherNo
+			        LEFT OUTER JOIN 
+			        tbl_JournalMaster AS JM ON VT.voucherTypeId = JM.voucherTypeId AND  VT.typeOfVoucher='Journal Voucher' AND PB.voucherNo=JM.voucherNo
+					LEFT OUTER JOIN 
+			         tbl_PDCPayableMaster AS PR ON VT.voucherTypeId = PR.voucherTypeId  AND VT.typeOfVoucher='PDC Payable' AND PB.voucherNo=PR.voucherNo
+			        LEFT OUTER JOIN 
+			        tbl_PaymentMaster AS RM ON VT.voucherTypeId = RM.voucherTypeId  AND VT.typeOfVoucher='Payment Voucher' AND PB.voucherNo=RM.voucherNo
+			        LEFT OUTER JOIN 
+			        tbl_CreditNoteMaster AS CN ON VT.voucherTypeId = CN.voucherTypeId  AND VT.typeOfVoucher='Creadit Note' AND PB.voucherNo=CN.voucherNo
+				    LEFT OUTER JOIN 
+				    tbl_DebitNoteMaster AS DN ON VT.voucherTypeId = DN.voucherTypeId  AND VT.typeOfVoucher='Debit Note' AND PB.voucherNo=DN.voucherNo
+				    WHERE   
+				    datediff(dd, (SELECT DATEADD(Day, LP.creditPeriod, PB.date)), @ageingDate)>0
+					AND (PB.ledgerId = (CASE WHEN @ledgerId = 0 THEN PB.ledgerId ELSE @ledgerId END))
+					AND LOWER(LP.referenceType)='new'--AND  LOWER(againstVoucherTypeId)='na' AND LOWER(againstVoucherNo)='na'
+					AND (VT.typeOfVoucher='Journal Voucher' OR VT.typeOfVoucher='PDC Payable'  OR VT.typeOfVoucher='Payment Voucher'  OR VT.typeOfVoucher='Sales Invoice' OR VT.typeOfVoucher='Creadit Note' OR VT.typeOfVoucher='Debit Note')
+					AND PB.ledgerId=(CASE WHEN @status='voucher' THEN  PB.ledgerId ELSE @ledgerBy END)
+					AND PB.debit>0
+					
+				)AS TEMP 	
+			WHERE CAST( ROUND(Amount,@noOfDecimalPlace)AS DECIMAL(24,2))>0
+			GROUP BY ledgerName,ledgerId, masterId, voucherTypeName, voucherNo, Narration, Diff, date,voucherTypeId	,typeOfVoucher
+		)AS CURRTMPO
+		GROUP BY [Account Ledger],ledgerId, masterId, [Voucher Type],[Voucher No],Date,Narration,voucherTypeId,typeOfVoucher	
+	END
+GO
+
+------------------------------------------------------------------------------------------
+dbo.ChequeReportGridFill
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[ChequeReportGridFill]
+
+    
+  -- Create date:<7/8/2013>
+  -- Description: <Stored procedure to frmChequeReport >
+
+    @fromDate DATETIME,
+	@toDate	DATETIME,
+	@chequefromDate DATETIME,
+	@chequetoDate	DATETIME,
+	@issued BIT,
+	@ledgerId VARCHAR(50),
+	@startText varchar(max),
+	@startNo varchar(max)
+	
+	
+AS
+
+IF @issued ='true'
+BEGIN
+SELECT 
+      TEMP.MasterId ,
+	  TEMP.VoucherType AS [Voucher Type],
+	
+	 
+     TEMP.VoucherNo AS [Voucher No],
+	TEMP.IssuedDate AS [Issued Date],
+	TEMP.Party,
+	TEMP.Amount,
+	TEMP.ChequeNo AS [Cheque No],
+	TEMP.ChequeDate AS [Cheque Date],
+	TEMP.ledgerId
+	FROM
+	(
+	  
+
+		
+		SELECT   
+		R.pdcPayableMasterId AS [MasterId],
+		
+		'PDC Payable' AS [VoucherType], 
+		R.voucherNo AS [VoucherNo], 
+   
+		REPLACE(CONVERT(VARCHAR(11),R.date, 106), ' ', '-')AS [IssuedDate],
+        AL.ledgerName AS [Party], 
+		AL.ledgerId,
+
+		
+		Convert(Decimal(18,2), R.amount) as [Amount],
+
+
+
+        R.chequeNo AS [ChequeNo], 
+       CASE WHEN R.chequeDate = CONVERT(DATETIME,'1/1/1753 12:00:00 AM') THEN '' ELSE  REPLACE(CONVERT(VARCHAR(11),R.chequeDate, 106), ' ', '-') END AS [ChequeDate] 
+	
+	 FROM tbl_PDCPayableMaster AS R INNER JOIN tbl_AccountLedger AS AL ON R.ledgerId = AL.ledgerId 
+	WHERE R.date BETWEEN @fromDate AND @toDate AND
+		((R.chequeDate BETWEEN @chequefromDate AND @chequetoDate )OR R.chequeDate='1/1/1753')AND
+		AL.ledgerId = CASE WHEN  @ledgerId=0 THEN  AL.ledgerId ELSE @ledgerId END AND
+		R.chequeNo LIKE @startNo +'%' AND
+	
+		
+		R.chequeNo<>''    
+
+
+
+		UNION ALL
+	
+	SELECT     
+		A.advancePaymentId AS [MasterId], 
+		'Advance Payment' AS [VoucherType], 
+		A.voucherNo AS [VoucherNo], 
+		REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-')AS [IssuedDate], 
+		E.employeeName AS [Party], 
+		AL.ledgerId,
+
+		
+		
+		 Convert(Decimal(18,2),	 A.amount ) as [Amount],
+
+		A.chequenumber AS [ChequeNo], 
+		 CASE WHEN A.chequeDate = CONVERT(DATETIME,'1/1/1753 12:00:00 AM') THEN '' ELSE  REPLACE(CONVERT(VARCHAR(11),A.chequeDate, 106), ' ', '-') END AS [ChequeDate] 
+	FROM tbl_AdvancePayment AS A INNER JOIN tbl_Employee AS E ON A.employeeId = E.employeeId INNER JOIN
+         tbl_AccountLedger AS AL ON A.ledgerId = AL.ledgerId 
+	WHERE A.date BETWEEN @fromDate AND @toDate AND
+		((A.chequeDate BETWEEN @chequefromDate AND @chequetoDate)OR A.chequeDate='1/1/1753') AND
+		A.chequenumber LIKE @startNo +'%' AND
+		AL.ledgerId = CASE WHEN  @ledgerId=0 THEN  AL.ledgerId ELSE @ledgerId END AND
+		AL.accountGroupId = '28' AND
+		A.chequeNumber<>''	
+		
+
+
+
+
+	
+UNION ALL
+	
+	SELECT     
+		CM.contraMasterId AS [MasterId], 
+		'Contra Voucher' AS [VoucherType], 
+		CM.voucherNo AS [VoucherNo], 
+		REPLACE(CONVERT(VARCHAR(11),CM.date, 106), ' ', '-')AS [IssuedDate],
+		AL.ledgerName AS [Party],
+		AL.ledgerId ,
+
+		
+			
+		Convert (decimal (18,2),CD.amount )  as [Amount],
+		 
+		CD.chequeNo AS [ChequeNo], 
+		CASE WHEN CD.chequeDate = CONVERT(DATETIME,'1/1/1753 12:00:00 AM') THEN '' ELSE  REPLACE(CONVERT(VARCHAR(11),CD.chequeDate, 106), ' ', '-') END AS [ChequeDate] 
+	FROM tbl_ContraMaster AS CM INNER JOIN tbl_ContraDetails AS CD ON CM.contraMasterId = CD.contraMasterId 
+		 INNER JOIN tbl_AccountLedger AS AL ON CM.ledgerId = AL.ledgerId
+	WHERE	CM.date BETWEEN @fromDate AND @toDate 
+		AND ((CD.chequeDate BETWEEN @chequefromDate AND @chequetoDate) OR CD.chequeDate = '1/1/1753') 
+		 AND  AL.ledgerId = CASE WHEN  @ledgerId=0 THEN  AL.ledgerId ELSE @ledgerId END 
+		AND CD.chequeNo LIKE @startNo +'%' 
+		
+	
+		AND CM.type = 'Withdraw' 
+		AND CD.chequeNo<>''
+							
+UNION ALL
+
+	SELECT     
+		PM.paymentMasterId AS [MasterId], 
+		'Payment Voucher' AS [VoucherType], 
+		PM.voucherNo AS [VoucherNo], 
+		REPLACE(CONVERT(VARCHAR(11),PM.date, 106), ' ', '-')AS [IssuedDate],
+		AL.ledgerName AS [Party], 
+		AL.ledgerId,
+
+	
+
+			Convert (decimal(18,2) , PD.amount)  as [Amount], 
+		PD.chequeNo AS [ChequeNo], 
+		CASE WHEN PD.chequeDate = CONVERT(DATETIME,'1/1/1753 12:00:00 AM') THEN '' ELSE  REPLACE(CONVERT(VARCHAR(11),PD.chequeDate, 106), ' ', '-') END AS [ChequeDate] 
+	FROM tbl_PaymentMaster AS PM 
+		INNER JOIN tbl_PaymentDetails AS PD ON PM.paymentMasterId = PD.paymentMasterId 
+		INNER JOIN tbl_AccountLedger AS AL ON PM.ledgerId = AL.ledgerId 
+	WHERE	PM.date BETWEEN @fromDate AND @toDate 
+		AND ((PD.chequeDate BETWEEN @chequefromDate AND @chequetoDate) OR PD.chequeDate='1/1/1753') 
+		AND  AL.ledgerId = CASE WHEN  @ledgerId=0 THEN  AL.ledgerId ELSE @ledgerId END 
+		AND PD.chequeNo LIKE @startNo +'%' 
+		
+		
+		AND PD.chequeNo<>''
+			
+) AS TEMP		
+END
+ELSE
+BEGIN
+SELECT
+TEMP.MasterId AS [MasterId],
+TEMP.VoucherType AS [Voucher Type] ,
+TEMP.VoucherNo AS [Voucher No],
+TEMP.IssuedDate AS [Issued Date],
+TEMP.Party,
+TEMP.Amount,
+TEMP.ChequeNo AS [Cheque No],
+TEMP.ChequeDate AS [Cheque Date],
+TEMP.ledgerId
+
+FROM(
+	SELECT     
+		R.pdcReceivableMasterId AS [MasterId],
+		'PDC Receivable' AS [VoucherType], 
+		R.voucherNo AS [VoucherNo], 
+		REPLACE(CONVERT(VARCHAR(11),R.date, 106), ' ', '-')AS [IssuedDate],
+        AL.ledgerName AS [Party],
+		
+		AL.ledgerId, 
+		
+
+	Convert(decimal(18,2), R.amount) as [Amount],
+        R.chequeNo AS [ChequeNo], 
+       CASE WHEN R.chequeDate = CONVERT(DATETIME,'1/1/1753 12:00:00 AM') THEN '' ELSE  REPLACE(CONVERT(VARCHAR(11),R.chequeDate, 106), ' ', '-') END AS [ChequeDate] 
+	FROM tbl_PDCReceivableMaster AS R INNER JOIN tbl_AccountLedger AS AL ON R.ledgerId = AL.ledgerId
+	WHERE R.date BETWEEN @fromDate AND @toDate AND
+		((R.chequeDate BETWEEN @chequefromDate AND @chequetoDate )OR R.chequeDate='1/1/1753')AND
+		AL.ledgerId = CASE WHEN  @ledgerId=0 THEN  AL.ledgerId ELSE @ledgerId END   AND
+	
+
+		R.chequeNo LIKE @startNo +'%' AND
+	
+		
+		R.chequeNo<>''
+			
+UNION ALL
+	
+	SELECT     
+		CM.contraMasterId AS [MasterId],
+		'Contra Voucher' AS [VoucherType],  
+		CM.voucherNo AS [VoucherNo], 
+		REPLACE(CONVERT(VARCHAR(11),CM.date, 106), ' ', '-')AS [IssuedDate], 
+		AL.ledgerName AS [Party], 
+		AL.ledgerId,
+
+		
+				
+			Convert (decimal(18,2),CD.amount) as [Amount], 
+		CD.chequeNo AS [ChequeNo], 
+		CASE WHEN CD.chequeDate = CONVERT(DATETIME,'1/1/1753 12:00:00 AM') THEN '' ELSE  REPLACE(CONVERT(VARCHAR(11),CD.chequeDate, 106), ' ', '-') END AS [ChequeDate] 
+	FROM tbl_ContraMaster AS CM INNER JOIN tbl_ContraDetails AS CD ON CM.contraMasterId = CD.contraMasterId 
+		 INNER JOIN tbl_AccountLedger AS AL ON CD.ledgerId = AL.ledgerId 
+	WHERE	CM.date BETWEEN @fromDate AND @toDate 
+		AND((CD.chequeDate BETWEEN @chequefromDate AND @chequetoDate) OR CD.chequeDate = '1/1/1753') 
+		AND 
+		AL.ledgerId = CASE WHEN  @ledgerId=0 THEN  AL.ledgerId ELSE @ledgerId END 
+		AND CD.chequeNo LIKE @startNo +'%' 
+	
+		
+		AND CM.type = 'Deposit'	
+		AND CD.chequeNo <> ''		
+			
+UNION ALL
+	
+	SELECT     
+		RM.receiptMasterId AS [MasterId],
+		'Receipt Voucher' AS [VoucherType],  
+		RM.voucherNo AS [VoucherNo], 
+		REPLACE(CONVERT(VARCHAR(11),RM.date, 106), ' ', '-')AS [IssuedDate], 
+		AL.ledgerName AS [Party],
+		AL.ledgerId,
+		
+			Convert (decimal(18,2),RD.amount) as [Amount], 
+		RD.chequeNo AS [ChequeNo], 
+		CASE WHEN RD.chequeDate = CONVERT(DATETIME,'1/1/1753 12:00:00 AM') THEN '' ELSE  REPLACE(CONVERT(VARCHAR(11),RD.chequeDate, 106), ' ', '-') END AS [ChequeDate] 
+	FROM tbl_ReceiptMaster AS RM 
+		INNER JOIN tbl_ReceiptDetails AS RD ON RM.receiptMasterId = RD.receiptMasterId 
+		INNER JOIN tbl_AccountLedger AS AL ON RD.ledgerId = AL.ledgerId 
+	WHERE	RM.date BETWEEN @fromDate AND @toDate 
+		AND ((RD.chequeDate BETWEEN @chequefromDate AND @chequetoDate)OR RD.chequeDate='1/1/1753')
+		AND AL.ledgerId = CASE WHEN  @ledgerId=0 THEN  AL.ledgerId ELSE @ledgerId END 
+		AND RD.chequeNo LIKE @startNo +'%' 
+		
+		
+		AND RD.chequeNo<>'' 
+) AS TEMP
+			
+END
+GO
+
+------------------------------------------------------------------------------------------
+dbo.CustomerCheckreferenceAndDelete
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE  [dbo].[CustomerCheckreferenceAndDelete]
+
+  
+-- Create date:<24-5-2013>
+-- Description: <Stored procedure to CustomerCheckreferenceAndDelete >
+
+
+ @ledgerId NUMERIC(18,0)
+
+   AS
+
+	
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_AdvancePayment WHERE ledgerId=@ledgerId)
+   IF NOT EXISTS (SELECT ledgerId FROM tbl_DailySalaryMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_SalaryVoucherMaster WHERE ledgerId=@ledgerId)
+ IF NOT EXISTS (SELECT ledgerId FROM tbl_ServiceMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_DailySalaryVoucherMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_JournalDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ReceiptDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ReceiptMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_LedgerPosting WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ContraMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ContraDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PaymentMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_CreditNoteDetails WHERE ledgerId=@ledgerId)
+ 
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PDCReceivableMaster WHERE ledgerId=@ledgerId)
+ IF NOT EXISTS (SELECT ledgerId FROM tbl_PDCPayableMaster WHERE ledgerId=@ledgerId)
+ 
+ IF NOT EXISTS (SELECT ledgerId FROM tbl_DebitNoteDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PartyBalance WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PurchaseMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_AdditionalCost WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_SalesReturnMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_RejectionOutMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_RejectionInMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_DeliveryNoteMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_SalesOrderMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_SalesQuotationMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PurchaseReturnMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PurchaseOrderMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_MaterialReceiptMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PaymentMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PDCClearanceMaster WHERE ledgerId=@ledgerId)
+  BEGIN
+  DELETE FROM tbl_AccountLedger WHERE ledgerId=@ledgerId
+  END
+GO
+
+------------------------------------------------------------------------------------------
+dbo.DayBook
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[DayBook]
+  
+-- Create date:<12-Aug-2013>
+-- Description: <Stored procedure  get DayBook>	
+
+	@fromDate DATETIME,
+	@toDate DATETIME,
+	@voucherTypeId numeric(18, 0),
+	@ledgerId numeric(18, 0),
+	@iscondensed BIT
+	
+AS
+IF @iscondensed='false'
+BEGIN
+SELECT 
+Date,
+voucherTypeId,
+voucherNo,
+[Voucher Type],
+[Invoice No],
+
+typeOfVoucher,
+Ledger,
+Debit,
+Credit,
+[Inward Qty],
+[Outward Qty],
+MasterId
+FROM
+(
+SELECT    
+      
+			 CONVERT (VARCHAR(20),AP.date,106) AS Date, 
+			 AP.voucherTypeId,
+			 AP.voucherNo, 
+			 tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+             AP.invoiceNo AS [Invoice No], 
+			 tbl_VoucherType.typeOfVoucher, 
+			 tbl_AccountLedger.ledgerName AS  Ledger, 
+			 0 AS Debit,
+			 CONVERT(DECIMAL(18,2),AP.amount) AS Credit,
+			 0 AS [Inward Qty],
+             0 AS [Outward Qty], 
+             AP.advancePaymentId AS MasterId
+     FROM         tbl_AdvancePayment AS AP INNER JOIN
+                      tbl_AccountLedger ON AP.ledgerId = tbl_AccountLedger.ledgerId INNER JOIN
+                      tbl_VoucherType ON AP.voucherTypeId = tbl_VoucherType.voucherTypeId
+	 WHERE AP.date BETWEEN @fromDate AND @toDate
+			   AND AP.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN AP.voucherTypeId ELSE @voucherTypeId END)
+			   AND AP.ledgerId=(CASE WHEN @ledgerId=0 THEN AP.ledgerId ELSE @ledgerId END)
+			   UNION ALL
+	  SELECT     
+		  CONVERT(VARCHAR(20),SVM.date,106) AS Date, 
+		  SVM.voucherTypeId, 
+		  SVM.voucherNo, 
+		  tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+	      SVM.invoiceNo AS [Invoice No], 
+		  tbl_VoucherType.typeOfVoucher, 
+		  tbl_AccountLedger.ledgerName AS Ledger, 
+		  CONVERT(DECIMAL(18,2),SVM.totalAmount) AS Debit ,
+		  0 AS Credit,
+		  0 AS [Inward Qty],
+          0 AS [Outward Qty],
+		  SVM.salaryVoucherMasterId AS MasterId
+	  FROM         tbl_SalaryVoucherMaster AS SVM INNER JOIN
+	                        tbl_AccountLedger ON SVM.ledgerId = tbl_AccountLedger.ledgerId INNER JOIN
+	                        tbl_VoucherType ON SVM.voucherTypeId = tbl_VoucherType.voucherTypeId
+	  WHERE SVM.date BETWEEN @fromDate AND @toDate
+			   AND SVM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN SVM.voucherTypeId ELSE @voucherTypeId END)
+			   AND SVM.ledgerId=(CASE WHEN @ledgerId=0 THEN SVM.ledgerId ELSE @ledgerId END)
+	
+
+	UNION ALL
+	  SELECT     
+		CONVERT(VARCHAR(20),DSVM.date,106) AS Date,
+	    DSVM.voucherTypeId, 
+		DSVM.voucherNo, 
+	    tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+		DSVM.invoiceNo, 
+		tbl_VoucherType.typeOfVoucher, 
+		tbl_AccountLedger.ledgerName As Ledger, 
+	    CONVERT(DECIMAL(18,2), DSVM.totalAmount) AS Debit,
+		0 AS Credit, 
+		0 AS [Inward Qty],
+        0 AS [Outward Qty],
+		DSVM.dailySalaryVoucherMasterId AS MasterId
+	  FROM         tbl_DailySalaryVoucherMaster AS DSVM INNER JOIN
+	                        tbl_AccountLedger ON DSVM.ledgerId = tbl_AccountLedger.ledgerId INNER JOIN
+	                        tbl_VoucherType ON DSVM.voucherTypeId = tbl_VoucherType.voucherTypeId
+	  WHERE DSVM.date BETWEEN @fromDate AND @toDate
+			   AND DSVM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN DSVM.voucherTypeId ELSE @voucherTypeId END)
+			   AND DSVM.ledgerId=(CASE WHEN @ledgerId=0 THEN DSVM.ledgerId ELSE @ledgerId END)
+ UNION ALL
+ SELECT
+	      (CONVERT (VARCHAR(20),CM.date,106)) as Date, 
+	      CM.voucherTypeId, 
+	      CM.voucherNo, 
+	      tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+          CM.invoiceNo  AS [Invoice No], 
+		  tbl_VoucherType.typeOfVoucher, 
+		  tbl_AccountLedger.ledgerName AS Ledger, 
+		  CONVERT(DECIMAL(18,2), LP.debit)AS Debit,
+		  CONVERT(DECIMAL(18,2), LP.credit) AS Credit,
+		  0 AS [Inward Qty],
+          0 AS [Outward Qty],
+		  CM.contraMasterId AS MasterId
+	  FROM       tbl_LedgerPosting AS LP  INNER JOIN         tbl_ContraMaster  AS CM ON LP.voucherNo=CM.voucherNo AND LP.voucherTypeId=CM.voucherTypeId INNER JOIN
+                      tbl_AccountLedger ON LP.ledgerId = tbl_AccountLedger.ledgerId INNER JOIN
+                      tbl_VoucherType ON CM.voucherTypeId = tbl_VoucherType.voucherTypeId
+	WHERE CM.date BETWEEN @fromDate AND @toDate
+			   AND CM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN CM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+	UNION ALL
+	 SELECT    
+	        CONVERT(VARCHAR(20),PM.date,106) AS Date,
+			PM.voucherTypeId, 
+			PM.voucherNo, 
+			tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+			PM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher,
+	        tbl_AccountLedger.ledgerName AS Ledger,
+			CONVERT(DECIMAL(18,2), LP.debit)AS Debit,
+			CONVERT(DECIMAL(18,2), LP.credit) AS Credit,
+			0 AS [Inward Qty],
+            0 AS [Outward Qty],
+			PM.paymentMasterId AS MasterId
+	  FROM       tbl_LedgerPosting AS LP  INNER JOIN
+	  tbl_PaymentMaster AS PM  ON  LP.voucherNo=PM.voucherNo AND LP.voucherTypeId=PM.voucherTypeId INNER JOIN
+	 
+	                        tbl_VoucherType ON PM.voucherTypeId = tbl_VoucherType.voucherTypeId INNER JOIN
+	                        tbl_AccountLedger ON LP.ledgerId = tbl_AccountLedger.ledgerId
+		WHERE PM.date BETWEEN @fromDate AND @toDate
+			   AND PM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN PM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+	UNION ALL
+	SELECT     
+		  (CONVERT (VARCHAR(20),PCM.date,106)) as Date,
+		   PCM.voucherTypeId,
+		   PCM.voucherNo, 
+		   VT1.voucherTypeName  AS [Voucher Type], 
+		   PCM.invoiceNo AS [Invoice No], 
+           'PDC Clearance' AS typeOfVoucher, 
+		   tbl_AccountLedger.ledgerName AS Ledger, 
+		   CONVERT(DECIMAL(18,2), LP.debit)AS Debit,
+			CONVERT(DECIMAL(18,2), LP.credit) AS Credit,
+			 0 AS [Inward Qty],
+           0 AS [Outward Qty],
+		   PCM.PDCClearanceMasterId AS MasterId
+       FROM       tbl_LedgerPosting AS LP  INNER JOIN tbl_PDCClearanceMaster AS PCM       
+	 ON LP.voucherNo=PCM.voucherNo AND LP.voucherTypeId=PCM.voucherTypeId
+	  INNER JOIN tbl_VoucherType As VT1 ON VT1.voucherTypeId=PCM.voucherTypeId
+	  INNER JOIN tbl_VoucherType ON  PCM.type=tbl_VoucherType.voucherTypeName  
+	  INNER JOIN tbl_AccountLedger ON LP.ledgerId = tbl_AccountLedger.ledgerId
+	 WHERE PCM.date BETWEEN @fromDate AND @toDate
+			   AND PCM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN PCM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+	
+	UNION ALL
+		SELECT   
+			 (CONVERT(VARCHAR(20), PPM.date,106)) AS Date,
+			 PPM.voucherTypeId, 
+			 PPM.voucherNo, 
+			 tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+	         PPM.invoiceNo AS [Invoice No], 
+			 tbl_VoucherType.typeOfVoucher, 
+			 tbl_AccountLedger.ledgerName AS Ledger,
+			 CONVERT(DECIMAL(18,2), LP.debit)AS Debit,
+			 CONVERT(DECIMAL(18,2), LP.credit) AS Credit,
+			 0 AS [Inward Qty],
+             0 AS [Outward Qty],
+			 PPM.pdcPayableMasterId  AS MasterId
+	    FROM       tbl_LedgerPosting AS LP  INNER JOIN tbl_PDCPayableMaster AS PPM     
+	 ON LP.voucherNo=PPM.voucherNo AND LP.voucherTypeId=PPM.voucherTypeId         INNER JOIN
+	                      tbl_VoucherType ON PPM.voucherTypeId = tbl_VoucherType.voucherTypeId INNER JOIN
+	                      tbl_AccountLedger ON LP.ledgerId = tbl_AccountLedger.ledgerId
+						
+	   WHERE PPM.date BETWEEN @fromDate AND @toDate
+			   AND PPM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN PPM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+
+	UNION ALL
+
+		SELECT     
+			CONVERT(VARCHAR(20),PRM.date,106) AS Date ,
+			PRM.voucherTypeId, 
+			PRM.voucherNo, 
+			tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+            PRM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher, 
+			tbl_AccountLedger.ledgerName AS Ledger,
+			 CONVERT(DECIMAL(18,2), LP.debit)AS Debit,
+			 CONVERT(DECIMAL(18,2), LP.credit) AS Credit,
+			 0 AS [Inward Qty],
+             0 AS [Outward Qty], 
+            PRM.pdcReceivableMasterId AS MasterId
+		 FROM       tbl_LedgerPosting AS LP  INNER JOIN tbl_PDCReceivableMaster AS PRM     
+	 ON LP.voucherNo=PRM.voucherNo AND LP.voucherTypeId=PRM.voucherTypeId        INNER JOIN
+                      tbl_VoucherType ON PRM.voucherTypeId = tbl_VoucherType.voucherTypeId INNER JOIN
+                      tbl_AccountLedger ON LP.ledgerId = tbl_AccountLedger.ledgerId
+		WHERE PRM.date BETWEEN @fromDate AND @toDate
+			   AND PRM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN PRM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+	UNION ALL
+	  SELECT     
+			 (convert (varchar(20),JM.date,106)) AS Date, 
+			 JM.voucherTypeId, 
+			 JM.voucherNo, 
+			 tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+	         JM.invoiceNo  AS [Invoice No], 
+			 tbl_VoucherType.typeOfVoucher, 
+			 AL.ledgerName AS Ledger,
+			 CONVERT(DECIMAL(18,2),tbl_LedgerPosting.debit) AS Debit, 
+			 CONVERT(DECIMAL(18,2),tbl_LedgerPosting.credit) AS Credit,
+			 0 AS [Inward Qty],
+             0 AS [Outward Qty], 
+			 JM.journalMasterId   AS MasterId
+	                        
+	  FROM         tbl_JournalMaster AS JM INNER JOIN
+							 tbl_JournalDetails as JD on JD.journalMasterId=JM.journalMasterId inner join 
+	                        tbl_VoucherType ON JM.voucherTypeId = tbl_VoucherType.voucherTypeId INNER JOIN
+	                        tbl_LedgerPosting ON JD.ledgerId = tbl_LedgerPosting.ledgerId and JM.voucherTypeId=tbl_LedgerPosting.voucherTypeId  and JM.voucherNo= tbl_LedgerPosting.voucherNo inner JOIN
+	                        tbl_AccountLedger as AL on AL.ledgerId=JD.ledgerId
+		WHERE JM.date BETWEEN @fromDate AND @toDate
+			   AND JM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN JM.voucherTypeId ELSE @voucherTypeId END)
+			   AND tbl_LedgerPosting.ledgerId=(CASE WHEN @ledgerId=0 THEN tbl_LedgerPosting.ledgerId ELSE @ledgerId END)
+	UNION ALL
+		SELECT     CONVERT(VARCHAR(20),RM.date,106) AS Date, 
+		    RM.voucherTypeId, 
+			RM.voucherNo, 
+			tbl_VoucherType.voucherTypeName  AS [Voucher Type],
+			RM.invoiceNo AS [Invoice No], 
+            tbl_VoucherType.typeOfVoucher, 
+			tbl_AccountLedger.ledgerName AS Ledger, 
+			CONVERT(DECIMAL(18,2), LP.debit)AS Debit,
+			CONVERT(DECIMAL(18,2), LP.credit) AS Credit,
+			0 AS [Inward Qty],
+            0 AS [Outward Qty],
+		    RM.receiptMasterId AS MasterId
+		 FROM    tbl_LedgerPosting AS LP  
+		       INNER JOIN tbl_ReceiptMaster AS RM   ON LP.voucherNo=RM.voucherNo AND LP.voucherTypeId=RM.voucherTypeId 
+               INNER JOIN   tbl_AccountLedger ON LP.ledgerId = tbl_AccountLedger.ledgerId 
+               INNER JOIN   tbl_VoucherType ON RM.voucherTypeId = tbl_VoucherType.voucherTypeId
+		WHERE RM.date BETWEEN @fromDate AND @toDate
+			   AND RM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN RM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+	UNION ALL
+		SELECT     
+		   CONVERT(VARCHAR(20),SM.date,106)AS Date,
+		   SM.voucherTypeId, 
+		   SM.voucherNo, 
+		   tbl_VoucherType.voucherTypeName  AS [Voucher Type], 
+           SM.invoiceNo AS [Invoice No], 
+		   tbl_VoucherType.typeOfVoucher, 
+		   tbl_AccountLedger.ledgerName AS Ledger,
+		  CONVERT(DECIMAL(18,2), LP.debit)AS Debit,
+			CONVERT(DECIMAL(18,2), LP.credit) AS Credit,
+		   0 AS [Inward Qty],
+           0 AS [Outward Qty],
+		   SM.serviceMasterId AS MasterId
+		 FROM    tbl_LedgerPosting AS LP  
+		     INNER JOIN  tbl_ServiceMaster AS SM  ON LP.voucherNo=SM.voucherNo AND LP.voucherTypeId=SM.voucherTypeId 
+             INNER JOIN      tbl_VoucherType ON SM.voucherTypeId = tbl_VoucherType.voucherTypeId INNER JOIN
+                      tbl_AccountLedger ON LP.ledgerId = tbl_AccountLedger.ledgerId
+		 WHERE SM.date BETWEEN @fromDate AND @toDate
+			   AND SM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN SM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+	UNION ALL
+		SELECT     
+			CONVERT(varchar(20),POM.date, 106) AS Date, 
+			POM.voucherTypeId, 
+			POM.voucherNo, 
+			tbl_VoucherType.voucherTypeName  AS [Voucher Type], 
+            POM.invoiceNo,
+			 tbl_VoucherType.typeOfVoucher, 
+			tbl_AccountLedger.ledgerName,
+			0 AS Debit, 
+			CONVERT(DECIMAL(18,2),POM.totalAmount) AS Credit, 
+			 0 AS [inward Qty],
+			 0 AS [Outward Qty],
+			 POM.purchaseOrderMasterId  AS MasterId
+       FROM         tbl_PurchaseOrderMaster  AS POM INNER JOIN
+                   
+                      tbl_VoucherType ON POM.voucherTypeId = tbl_VoucherType.voucherTypeId INNER JOIN
+                      tbl_AccountLedger ON POM.ledgerId = tbl_AccountLedger.ledgerId
+       WHERE      POM.date BETWEEN @fromDate AND @toDate
+			AND POM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN POM.voucherTypeId ELSE @voucherTypeId END)
+			AND POM.ledgerId=(CASE WHEN @ledgerId=0 THEN POM.ledgerId ELSE @ledgerId END)
+		UNION ALL
+		   SELECT
+		CONVERT(varchar(20),PSM.date, 106) AS Date , 
+				 PSM.voucherTypeId, 
+				 PSM.voucherNo, 
+				 tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+                 PSM.invoiceNo, 
+			     tbl_VoucherType.typeOfVoucher, 
+				'' AS Ledger, 
+				 0 AS Debit,
+				 0 AS Credit, 
+                 CONVERT(DECIMAL(18,2),SP.inwardQty) AS [Inward Qty], 
+		         CONVERT(DECIMAL(18,2),SP.outwardQty) AS [Outward Qty], 
+				PSM.physicalStockMasterId  AS MasterId
+		 FROM      
+		  tbl_StockPosting AS SP 
+		  INNER JOIN tbl_PhysicalStockMaster AS PSM ON SP.voucherTypeId =PSM .voucherTypeId AND SP.voucherNo =PSM .voucherNo
+		   INNER JOIN
+                      
+                      tbl_VoucherType ON SP.voucherTypeId = tbl_VoucherType.voucherTypeId
+		 WHERE   PSM.date BETWEEN @fromDate AND @toDate
+				 AND PSM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN PSM.voucherTypeId ELSE @voucherTypeId END)
+				  AND @ledgerId=0
+	UNION ALL
+		SELECT    
+		    CONVERT(varchar(20),SJM.date, 106) AS Date,
+			SJM.voucherTypeId AS voucherTypeId, 
+			SJM.voucherNo AS voucherNo, 
+			tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+            SJM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher AS typeOfVoucher, 
+			
+			' ' AS  Ledger, 
+			0 As Debit,
+			0 AS Credit,
+			 
+            CONVERT(DECIMAL(18,2), tbl_StockPosting.inwardQty) AS [Inward Qty], 
+			CONVERT(DECIMAL(18,2),tbl_StockPosting.outwardQty) AS [Outward Qty], 
+			SJM.stockJournalMasterId  AS MasterId
+      FROM         tbl_StockJournalMaster AS SJM INNER JOIN
+                          tbl_VoucherType ON SJM.voucherTypeId = tbl_VoucherType.voucherTypeId INNER JOIN
+                      tbl_StockPosting ON SJM.voucherTypeId = tbl_StockPosting.voucherTypeId AND SJM.voucherNo=tbl_StockPosting.voucherNo		
+	  WHERE 	  
+	       SJM.date BETWEEN @fromDate AND @toDate
+		   AND SJM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN SJM.voucherTypeId ELSE @voucherTypeId END)
+		   AND @ledgerId=0
+UNION ALL
+		 SELECT   
+		CONVERT(varchar(20),DNM.date, 106) AS Date,
+	    DNM.voucherTypeId, 
+		DNM.voucherNo, 
+		tbl_VoucherType.voucherTypeName AS [Voucher Type],
+		DNM.invoiceNo AS [Invoice No], 
+		tbl_VoucherType.typeOfVoucher, 
+        tbl_AccountLedger.ledgerName,
+		0 AS Debit,
+		0 AS Credit, 
+		CONVERT(DECIMAL(18,2),SP.inwardQty) AS [Inward Qty], 
+		CONVERT(DECIMAL(18,2),SP.outwardQty) AS [Outward Qty], 
+		DNM.deliveryNoteMasterId  AS MasterId
+    FROM       tbl_StockPosting AS SP  INNER JOIN tbl_DeliveryNoteMaster AS DNM ON ((SP.againstVoucherTypeId=DNM.voucherTypeId) OR 
+	(SP.voucherTypeId=DNM.voucherTypeId AND SP.againstVoucherTypeId=0))AND ((SP.voucherNo=DNM.voucherNo AND SP.againstVoucherNo='NA') OR (SP.againstVoucherNo=DNM.voucherNo))
+   
+	INNER JOIN tbl_AccountLedger ON DNM.ledgerId = tbl_AccountLedger.ledgerId INNER JOIN
+                 tbl_VoucherType ON DNM.voucherTypeId = tbl_VoucherType.voucherTypeId 
+                 WHERE 
+				 DNM.date BETWEEN @fromDate AND @toDate
+				 AND DNM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN DNM.voucherTypeId ELSE @voucherTypeId END)
+				  AND DNM.ledgerId=(CASE WHEN @ledgerId=0 THEN DNM.ledgerId ELSE @ledgerId END) 
+
+UNION ALL
+	 SELECT     
+		CONVERT(varchar(20),MRM.date, 106) AS Date, 
+		tbl_VoucherType.voucherTypeId,
+		MRM.voucherNo, 
+		tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+        MRM.invoiceNo AS [Invoice No], 
+		tbl_VoucherType.typeOfVoucher, 
+		tbl_AccountLedger.ledgerName,
+		0 AS Debit,
+		0 AS Credit, 
+		CONVERT(DECIMAL(18,2),SP.inwardQty) AS [Inward Qty], 
+		CONVERT(DECIMAL(18,2),SP.outwardQty) AS [Outward Qty], 
+		MRM.materialReceiptMasterId  AS MasterId
+	  FROM	 tbl_StockPosting AS SP 	
+	INNER JOIN	tbl_MaterialReceiptMaster AS MRM  ON ((SP.againstVoucherTypeId=MRM.voucherTypeId) OR 
+	(SP.voucherTypeId=MRM.voucherTypeId AND SP.againstVoucherTypeId=0))AND ((SP.voucherNo=MRM.voucherNo AND SP.againstVoucherNo='NA') OR (SP.againstVoucherNo=MRM.voucherNo))
+               INNER JOIN tbl_VoucherType ON MRM.voucherTypeId = tbl_VoucherType.voucherTypeId
+			    INNER JOIN tbl_AccountLedger ON MRM.ledgerId = tbl_AccountLedger.ledgerId 
+	WHERE MRM.date BETWEEN @fromDate AND @toDate
+				AND MRM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN MRM.voucherTypeId ELSE @voucherTypeId END)
+				AND MRM.ledgerId=(CASE WHEN @ledgerId=0 THEN MRM.ledgerId ELSE @ledgerId END)
+	UNION ALL
+		SELECT    
+			(CONVERT (varchar(20),ROM.date,106)) as Date, 
+			ROM .voucherTypeId, 
+			ROM.voucherNo, 
+			tbl_VoucherType.voucherTypeName AS [Voucher Type],
+			ROM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher, 
+			tbl_AccountLedger.ledgerName, 
+			0 AS Debit,
+			0 AS Credit,
+			CONVERT(DECIMAL(18,2),tbl_StockPosting.inwardQty)  AS [Inward Qty], 
+			CONVERT(DECIMAL(18,2),tbl_StockPosting.outwardQty) AS [Outward Qty], 
+			ROM.rejectionOutMasterId  AS MasterId
+	    FROM         tbl_RejectionOutMaster AS ROM 
+		INNER JOIN tbl_VoucherType ON ROM.voucherTypeId = tbl_VoucherType.voucherTypeId 
+        INNER JOIN  tbl_AccountLedger ON ROM.ledgerId = tbl_AccountLedger.ledgerId 
+        INNER JOIN tbl_StockPosting ON tbl_VoucherType.voucherTypeId = tbl_StockPosting.againstVoucherTypeId 
+		WHERE ROM.date BETWEEN @fromDate AND @toDate
+			AND ROM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN ROM.voucherTypeId ELSE @voucherTypeId END)
+		    AND ROM.ledgerId=(CASE WHEN @ledgerId=0 THEN ROM.ledgerId ELSE @ledgerId END)
+UNION ALL
+		SELECT    (convert (varchar(20),RIM.date,106)) as Date, 
+			 RIM.voucherTypeId,  
+			 RIM.voucherNo,  
+			 tbl_VoucherType.voucherTypeName AS [Voucher Type],
+			 RIM.invoiceNo AS [Invoice No], 
+			 tbl_VoucherType.typeOfVoucher, 
+			 tbl_AccountLedger.ledgerName, 
+			 0 AS Debit,
+			 0 AS Credit,
+			 CONVERT(DECIMAL(18,2), tbl_StockPosting.inwardQty)  AS [Inward Qty] , 
+			 CONVERT(DECIMAL(18,2),tbl_StockPosting.outwardQty) AS [Outward Qty],
+			 RIM.rejectionInMasterId  AS MasterId
+		FROM         tbl_RejectionInMaster  AS RIM INNER JOIN
+               tbl_VoucherType ON RIM.voucherTypeId = tbl_VoucherType.voucherTypeId INNER JOIN
+               tbl_AccountLedger ON RIM.ledgerId = tbl_AccountLedger.ledgerId INNER JOIN
+               tbl_StockPosting ON tbl_VoucherType.voucherTypeId = tbl_StockPosting.againstVoucherTypeId
+	    WHERE RIM.date BETWEEN @fromDate AND @toDate
+			   AND RIM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN RIM.voucherTypeId ELSE @voucherTypeId END)
+			   AND RIM.ledgerId=(CASE WHEN @ledgerId=0 THEN RIM.ledgerId ELSE @ledgerId END)
+UNION ALL
+	  SELECT    
+	     CONVERT(VARCHAR(20),PM.date,106)AS Date, 
+	     PM.voucherTypeId, 
+		 PM.voucherNo, 
+		 tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+	     PM.invoiceNo AS [Invoice No], 
+		 tbl_VoucherType.typeOfVoucher, 
+		 tbl_AccountLedger.ledgerName AS Ledger, 
+		 CONVERT(DECIMAL(18,2), LP.debit)AS Debit,
+		 CONVERT(DECIMAL(18,2), LP.credit) AS Credit,
+		 0 AS [Inward Qty],
+         0 AS [Outward Qty],
+		 PM.purchaseMasterId AS MasterId
+	 FROM    tbl_LedgerPosting AS LP  
+		     INNER JOIN  tbl_PurchaseMaster AS PM ON LP.voucherNo=PM.voucherNo AND LP.voucherTypeId=PM.voucherTypeId 
+                    INNER JOIN tbl_AccountLedger ON LP.ledgerId = tbl_AccountLedger.ledgerId INNER JOIN
+	                        tbl_VoucherType ON PM.voucherTypeId = tbl_VoucherType.voucherTypeId
+	 WHERE PM.date BETWEEN @fromDate AND @toDate
+			   AND PM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN PM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+UNION ALL
+		SELECT     
+			(convert (varchar(20),SM.date,106)) as Date, 
+			SM.voucherTypeId, 
+			SM.voucherNo, 
+			tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+			SM.invoiceNo AS [Invoice No], 
+            tbl_VoucherType.typeOfVoucher, 
+			tbl_AccountLedger.ledgerName AS Ledger, 
+			CONVERT(DECIMAL(18,2), LP.debit)AS Debit,
+		    CONVERT(DECIMAL(18,2), LP.credit) AS Credit,
+			0 AS [Inward Qty],
+            0 AS [Outward Qty],
+			SM.salesMasterId AS MasterId
+		 FROM    tbl_LedgerPosting AS LP  
+		     INNER JOIN  tbl_SalesMaster AS SM ON LP.voucherNo=SM.voucherNo AND LP.voucherTypeId=SM.voucherTypeId 
+                        INNER JOIN tbl_AccountLedger ON LP.ledgerId = tbl_AccountLedger.ledgerId INNER JOIN
+                      tbl_VoucherType ON SM.voucherTypeId = tbl_VoucherType.voucherTypeId
+		 WHERE SM.date BETWEEN @fromDate AND @toDate
+			   AND SM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN SM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+	UNION ALL
+	    SELECT    
+			(convert (varchar(20),CNM.date,106)) as Date, 
+			CNM.voucherTypeId, 
+			CNM.voucherNo, 
+			tbl_VoucherType.voucherTypeName  AS [Voucher Type], 
+	        CNM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher, 
+			tbl_AccountLedger.ledgerName AS Ledger,
+			CONVERT(DECIMAL(18,2), LP.debit)AS Debit,
+		    CONVERT(DECIMAL(18,2), LP.credit) AS Credit,
+			
+			0 AS [Inward Qty],
+            0 AS [Outward Qty],
+	        CNM.creditNoteMasterId as MasterId
+	      FROM    tbl_LedgerPosting AS LP  
+		     INNER JOIN  tbl_CreditNoteMaster AS CNM ON LP.voucherNo=CNM.voucherNo AND LP.voucherTypeId=CNM.voucherTypeId 
+                  INNER JOIN tbl_VoucherType ON LP.voucherTypeId = tbl_VoucherType.voucherTypeId 
+				 
+	              INNER JOIN     tbl_AccountLedger ON LP.ledgerId=tbl_AccountLedger.ledgerId
+		 WHERE CNM.date BETWEEN @fromDate AND @toDate
+			   AND CNM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN CNM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END) 
+ UNION ALL
+        SELECT     
+			(convert (varchar(20),DNM.date,106)) as Date, 
+			DNM.voucherTypeId, 
+			DNM.voucherNo, 
+			tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+            DNM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher, 
+			tbl_AccountLedger.ledgerName AS Ledger, 
+			CONVERT(DECIMAL(18,2), LP.debit)AS Debit,
+		    CONVERT(DECIMAL(18,2), LP.credit) AS Credit,
+			0 AS [Inward Qty],
+            0 AS [Outward Qty],
+            DNM.debitNoteMasterId  AS MasterId
+		FROM    tbl_LedgerPosting AS LP  
+		     INNER JOIN  tbl_DebitNoteMaster AS DNM ON LP.voucherNo=DNM.voucherNo AND LP.voucherTypeId=DNM.voucherTypeId 
+                         
+                     INNER JOIN tbl_AccountLedger ON LP.ledgerId = tbl_AccountLedger.ledgerId 
+                    INNER JOIN  tbl_VoucherType ON LP.voucherTypeId = tbl_VoucherType.voucherTypeId 
+	    WHERE DNM.date BETWEEN @fromDate AND @toDate
+			   AND DNM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN DNM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+
+UNION ALL
+		SELECT     
+			CONVERT(VARCHAR(20),PRM.date,106) AS Date, 
+			PRM.voucherTypeId, 
+			PRM.voucherNo, 
+            tbl_VoucherType.voucherTypeName  AS [Voucher Type], 
+			PRM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher, 
+			tbl_AccountLedger.ledgerName AS Ledger, 
+            CONVERT(DECIMAL(18,2), LP.debit)AS Debit,
+		    CONVERT(DECIMAL(18,2), LP.credit) AS Credit,
+			0 AS [Inward Qty],
+            0 AS [Outward Qty], 
+			 PRM.purchaseReturnMasterId AS MasterId
+		FROM    tbl_LedgerPosting AS LP  
+		     INNER JOIN  tbl_PurchaseReturnMaster AS PRM ON LP.voucherNo=PRM.voucherNo AND LP.voucherTypeId=PRM.voucherTypeId 
+                   INNER JOIN    tbl_VoucherType ON PRM.voucherTypeId = tbl_VoucherType.voucherTypeId INNER JOIN
+                      tbl_AccountLedger ON LP.ledgerId = tbl_AccountLedger.ledgerId
+		WHERE PRM.date BETWEEN @fromDate AND @toDate
+			   AND PRM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN PRM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+			   UNION ALL
+	  SELECT    
+			CONVERT(varchar(20),SQM.date, 106) AS Date, 
+			SQM.voucherTypeId,
+			 SQM.voucherNo, 
+			 tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+              SQM.invoiceNo, 
+			  tbl_VoucherType.typeOfVoucher, 
+			  tbl_AccountLedger.ledgerName,
+			  CONVERT(DECIMAL(18,2),SQM.totalAmount)  AS Debit,
+			 0 AS Credit,
+			 0 AS [Inward Qty],
+			 0  AS [Outward Qty],
+					  SQM.quotationMasterId  AS MasterId
+     FROM         tbl_SalesQuotationMaster AS SQM INNER JOIN
+                     
+                      tbl_VoucherType ON SQM.voucherTypeId = tbl_VoucherType.voucherTypeId INNER JOIN
+                      tbl_AccountLedger ON SQM.ledgerId = tbl_AccountLedger.ledgerId
+	 WHERE      SQM.date BETWEEN @fromDate AND @toDate
+				 AND SQM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN SQM.voucherTypeId ELSE @voucherTypeId END)
+				  AND SQM.ledgerId=(CASE WHEN @ledgerId=0 THEN SQM.ledgerId ELSE @ledgerId END) 
+UNION ALL
+		SELECT     
+			 CONVERT(varchar(20),SOM.date, 106) AS Date,
+			 SOM.voucherTypeId, 
+			 SOM.voucherNo,
+			 tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+			 SOM.invoiceNo, 
+             tbl_VoucherType.typeOfVoucher, 
+			 tbl_AccountLedger.ledgerName,
+			 CONVERT(DECIMAL(18,2),SOM.totalAmount)  AS Debit,
+			 0 AS Credit,
+			 0 AS [Inward Qty],
+			 0  AS [Outward Qty],
+			 SOM.salesOrderMasterId  AS MasterId
+    FROM         
+                      tbl_SalesOrderMaster  AS SOM INNER JOIN
+                      tbl_VoucherType ON SOM.voucherTypeId = tbl_VoucherType.voucherTypeId INNER JOIN
+                      tbl_AccountLedger ON SOM.ledgerId = tbl_AccountLedger.ledgerId
+	WHERE      SOM.date BETWEEN @fromDate AND @toDate
+				 AND SOM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN SOM.voucherTypeId ELSE @voucherTypeId END)
+				  AND SOM.ledgerId=(CASE WHEN @ledgerId=0 THEN SOM.ledgerId ELSE @ledgerId END) 
+UNION ALL
+		SELECT     CONVERT(VARCHAR(20),SRM.date,106) AS Date, 
+			SRM.voucherTypeId, 
+			SRM.voucherNo, 
+			tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+            SRM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher, 
+			tbl_AccountLedger.ledgerName AS Ledger,
+			CONVERT(DECIMAL(18,2), LP.debit)AS Debit,
+		    CONVERT(DECIMAL(18,2), LP.credit) AS Credit,
+			0 AS [Inward Qty],
+            0 AS [Outward Qty], 
+            SRM.salesReturnMasterId AS MasterId
+		FROM    tbl_LedgerPosting AS LP  
+		     INNER JOIN  tbl_SalesReturnMaster  AS SRM ON LP.voucherNo=SRM.voucherNo AND LP.voucherTypeId=SRM.voucherTypeId 
+              INNER JOIN tbl_VoucherType ON SRM.voucherTypeId = tbl_VoucherType.voucherTypeId 
+               INNER JOIN       tbl_AccountLedger ON LP.ledgerId = tbl_AccountLedger.ledgerId
+		WHERE SRM.date BETWEEN @fromDate AND @toDate
+			   AND SRM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN SRM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+			   )
+AS TEMP WHERE  TEMP.masterId<>0            
+END
+
+ELSE
+BEGIN
+SELECT 
+Date,
+voucherTypeId,
+voucherNo,
+[Voucher Type],
+[Invoice No],
+
+typeOfVoucher,
+Debit,
+Credit,
+[Inward Qty],
+[Outward Qty],
+MasterId 
+FROM
+
+(
+
+	SELECT     
+	      (CONVERT (VARCHAR(20),CM.date,106)) as Date, 
+	      CM.voucherTypeId, 
+	      CM.voucherNo, 
+	      tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+          CM.invoiceNo  AS [Invoice No], 
+		  tbl_VoucherType.typeOfVoucher, 
+		  
+		  SUM(CONVERT(DECIMAL(18,2), LP.debit))AS Debit,
+		  SUM(CONVERT(DECIMAL(18,2), LP.credit)) AS Credit,
+		  0 AS [Inward Qty],
+          0 AS [Outward Qty],
+		  CM.contraMasterId AS MasterId
+	  FROM       tbl_LedgerPosting AS LP  INNER JOIN  tbl_ContraMaster  AS CM ON LP.voucherNo=CM.voucherNo AND LP.voucherTypeId=CM.voucherTypeId INNER JOIN
+                      
+                      tbl_VoucherType ON CM.voucherTypeId = tbl_VoucherType.voucherTypeId
+	WHERE CM.date BETWEEN @fromDate AND @toDate
+			   AND CM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN CM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+	GROUP BY  CM.date,CM.voucherTypeId,CM.voucherNo,tbl_VoucherType.voucherTypeName,CM.invoiceNo,tbl_VoucherType.typeOfVoucher,CM.contraMasterId,CM.type
+
+	UNION ALL
+	 SELECT    
+	        CONVERT(VARCHAR(20),PM.date,106) AS Date,
+			PM.voucherTypeId, 
+			PM.voucherNo, 
+			tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+			PM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher,
+	        
+			SUM(CONVERT(DECIMAL(18,2), LP.debit))AS Debit,
+			SUM(CONVERT(DECIMAL(18,2), LP.credit)) AS Credit,
+			0 AS [Inward Qty],
+            0 AS [Outward Qty],
+			PM.paymentMasterId AS MasterId
+	  FROM       tbl_LedgerPosting AS LP  
+	   INNER JOIN tbl_PaymentMaster AS PM  ON  LP.voucherNo=PM.voucherNo AND LP.voucherTypeId=PM.voucherTypeId 
+	              INNER JOIN   tbl_VoucherType ON PM.voucherTypeId = tbl_VoucherType.voucherTypeId 
+		WHERE PM.date BETWEEN @fromDate AND @toDate
+			   AND PM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN PM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+		GROUP BY PM.date,PM.voucherTypeId,PM.voucherNo,tbl_VoucherType.voucherTypeName,PM.invoiceNo,tbl_VoucherType.typeOfVoucher,PM.paymentMasterId
+
+	UNION ALL
+	SELECT     
+		  (CONVERT (VARCHAR(20),PCM.date,106)) as Date,
+		   PCM.voucherTypeId,
+		   PCM.voucherNo, 
+		   VT1.voucherTypeName  AS [Voucher Type], 
+		   PCM.invoiceNo AS [Invoice No], 
+           'PDC Clearance' AS typeOfVoucher, 
+		    
+		   SUM(CONVERT(DECIMAL(18,2), LP.debit))AS Debit,
+			SUM(CONVERT(DECIMAL(18,2), LP.credit)) AS Credit,
+			 0 AS [Inward Qty],
+           0 AS [Outward Qty],
+		   PCM.PDCClearanceMasterId AS MasterId
+       FROM       tbl_LedgerPosting AS LP  INNER JOIN tbl_PDCClearanceMaster AS PCM       
+	 ON LP.voucherNo=PCM.voucherNo AND LP.voucherTypeId=PCM.voucherTypeId
+	  INNER JOIN tbl_VoucherType As VT1 ON VT1.voucherTypeId=PCM.voucherTypeId
+	  INNER JOIN tbl_VoucherType ON  PCM.type=tbl_VoucherType.voucherTypeName  
+	  
+	 WHERE PCM.date BETWEEN @fromDate AND @toDate
+			   AND PCM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN PCM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)GROUP BY  PCM.date,PCM.voucherTypeId,PCM.voucherNo, VT1.voucherTypeName ,PCM.invoiceNo,tbl_VoucherType.typeOfVoucher,PCM.PDCClearanceMasterId
+
+	
+	UNION ALL
+		SELECT   
+			 (CONVERT(VARCHAR(20), PPM.date,106)) AS Date,
+			 PPM.voucherTypeId, 
+			 PPM.voucherNo, 
+			 tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+	         PPM.invoiceNo AS [Invoice No], 
+			 tbl_VoucherType.typeOfVoucher, 
+			
+			 SUM(CONVERT(DECIMAL(18,2), LP.debit))AS Debit,
+			 SUM(CONVERT(DECIMAL(18,2), LP.credit)) AS Credit,
+			 0 AS [Inward Qty],
+             0 AS [Outward Qty],
+			 PPM.pdcPayableMasterId  AS MasterId
+	    FROM       tbl_LedgerPosting AS LP  
+		INNER JOIN tbl_PDCPayableMaster AS PPM     ON LP.voucherNo=PPM.voucherNo AND LP.voucherTypeId=PPM.voucherTypeId         
+		INNER JOIN tbl_VoucherType ON PPM.voucherTypeId = tbl_VoucherType.voucherTypeId 
+	   WHERE PPM.date BETWEEN @fromDate AND @toDate
+			   AND PPM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN PPM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+ GROUP BY PPM.date,PPM.voucherTypeId,PPM.voucherNo,tbl_VoucherType.voucherTypeName,PPM.invoiceNo,tbl_VoucherType.typeOfVoucher, PPM.pdcPayableMasterId
+
+	UNION ALL
+
+		SELECT     
+			CONVERT(VARCHAR(20),PRM.date,106) AS Date ,
+			PRM.voucherTypeId, 
+			PRM.voucherNo, 
+			tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+            PRM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher, 
+			
+			 SUM(CONVERT(DECIMAL(18,2), LP.debit))AS Debit,
+			 SUM(CONVERT(DECIMAL(18,2), LP.credit)) AS Credit,
+			 0 AS [Inward Qty],
+             0 AS [Outward Qty], 
+            PRM.pdcReceivableMasterId AS MasterId
+		 FROM       tbl_LedgerPosting AS LP  INNER JOIN tbl_PDCReceivableMaster AS PRM     
+	 ON LP.voucherNo=PRM.voucherNo AND LP.voucherTypeId=PRM.voucherTypeId        INNER JOIN
+                      tbl_VoucherType ON PRM.voucherTypeId = tbl_VoucherType.voucherTypeId 
+		WHERE PRM.date BETWEEN @fromDate AND @toDate
+			   AND PRM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN PRM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+	GROUP BY PRM.date,PRM.voucherTypeId,PRM.voucherNo,tbl_VoucherType.voucherTypeName,PRM.invoiceNo,tbl_VoucherType.typeOfVoucher,PRM.pdcReceivableMasterId
+
+	UNION ALL
+	SELECT
+	  (convert (varchar(20),JM.date,106)) AS Date, 
+			 JM.voucherTypeId, 
+			 JM.voucherNo, 
+			 tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+	         JM.invoiceNo  AS [Invoice No], 
+			 tbl_VoucherType.typeOfVoucher, 
+			
+			 SUM(CONVERT(DECIMAL(18,2),tbl_LedgerPosting.debit)) AS Debit, 
+			 SUM(CONVERT(DECIMAL(18,2),tbl_LedgerPosting.credit)) AS Credit,
+			 0 AS [Inward Qty],
+             0 AS [Outward Qty], 
+			 JM.journalMasterId   AS MasterId
+	                        
+	  FROM         tbl_JournalMaster AS JM INNER JOIN
+							 tbl_JournalDetails as JD on JD.journalMasterId=JM.journalMasterId inner join 
+	                        tbl_VoucherType ON JM.voucherTypeId = tbl_VoucherType.voucherTypeId INNER JOIN
+	                        tbl_LedgerPosting ON JD.ledgerId = tbl_LedgerPosting.ledgerId and JM.voucherTypeId=tbl_LedgerPosting.voucherTypeId  and JM.voucherNo= tbl_LedgerPosting.voucherNo 
+	                        
+		WHERE JM.date BETWEEN @fromDate AND @toDate
+			   AND JM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN JM.voucherTypeId ELSE @voucherTypeId END)
+			   AND tbl_LedgerPosting.ledgerId=(CASE WHEN @ledgerId=0 THEN tbl_LedgerPosting.ledgerId ELSE @ledgerId END)
+GROUP BY JM.date,JM.voucherTypeId,JM.voucherNo,tbl_VoucherType.voucherTypeName,JM.invoiceNo,tbl_VoucherType.typeOfVoucher,JM.journalMasterId 
+	
+	UNION ALL
+		SELECT     CONVERT(VARCHAR(20),RM.date,106) AS Date, 
+		    RM.voucherTypeId, 
+			RM.voucherNo, 
+			tbl_VoucherType.voucherTypeName  AS [Voucher Type],
+			RM.invoiceNo AS [Invoice No], 
+            tbl_VoucherType.typeOfVoucher, 
+			 
+			SUM(CONVERT(DECIMAL(18,2), LP.debit))AS Debit,
+			SUM(CONVERT(DECIMAL(18,2), LP.credit)) AS Credit,
+			0 AS [Inward Qty],
+            0 AS [Outward Qty],
+		    RM.receiptMasterId AS MasterId
+		 FROM    tbl_LedgerPosting AS LP  
+		       INNER JOIN tbl_ReceiptMaster AS RM   ON LP.voucherNo=RM.voucherNo AND LP.voucherTypeId=RM.voucherTypeId 
+               
+               INNER JOIN   tbl_VoucherType ON RM.voucherTypeId = tbl_VoucherType.voucherTypeId
+		WHERE RM.date BETWEEN @fromDate AND @toDate
+			   AND RM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN RM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+	GROUP BY RM.date,RM.voucherTypeId,RM.voucherNo,tbl_VoucherType.voucherTypeName,RM.invoiceNo,tbl_VoucherType.typeOfVoucher, RM.receiptMasterId
+
+	UNION ALL
+		SELECT     
+		   CONVERT(VARCHAR(20),SM.date,106)AS Date,
+		   SM.voucherTypeId, 
+		   SM.voucherNo, 
+		   tbl_VoucherType.voucherTypeName  AS [Voucher Type], 
+           SM.invoiceNo AS [Invoice No], 
+		   tbl_VoucherType.typeOfVoucher, 
+		   
+		    SUM(CONVERT(DECIMAL(18,2), LP.debit))AS Debit,
+			SUM(CONVERT(DECIMAL(18,2), LP.credit)) AS Credit,
+		   0 AS [Inward Qty],
+           0 AS [Outward Qty],
+		   SM.serviceMasterId AS MasterId
+		 FROM    tbl_LedgerPosting AS LP  
+		     INNER JOIN  tbl_ServiceMaster AS SM  ON LP.voucherNo=SM.voucherNo AND LP.voucherTypeId=SM.voucherTypeId 
+             INNER JOIN      tbl_VoucherType ON SM.voucherTypeId = tbl_VoucherType.voucherTypeId 
+                     
+		 WHERE SM.date BETWEEN @fromDate AND @toDate
+			   AND SM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN SM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+	GROUP BY SM.date,SM.voucherTypeId,SM.voucherNo,tbl_VoucherType.voucherTypeName,SM.invoiceNo,tbl_VoucherType.typeOfVoucher,SM.serviceMasterId 
+ 
+	UNION ALL
+		SELECT     
+			CONVERT(varchar(20),POM.date, 106) AS Date, 
+			POM.voucherTypeId, 
+			POM.voucherNo, 
+			tbl_VoucherType.voucherTypeName  AS [Voucher Type], 
+            POM.invoiceNo,
+			 tbl_VoucherType.typeOfVoucher, 
+			
+			0 AS Debit, 
+			SUM(CONVERT(DECIMAL(18,2),POM.totalAmount)) AS Credit, 
+			 0 AS [inward Qty],
+			 0 AS [Outward Qty],
+			 POM.purchaseOrderMasterId  AS MasterId
+       FROM         tbl_PurchaseOrderMaster  AS POM INNER JOIN
+                      
+                      tbl_VoucherType ON POM.voucherTypeId = tbl_VoucherType.voucherTypeId 
+                     
+       WHERE      POM.date BETWEEN @fromDate AND @toDate
+			AND POM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN POM.voucherTypeId ELSE @voucherTypeId END)
+			AND POM.ledgerId=(CASE WHEN @ledgerId=0 THEN POM.ledgerId ELSE @ledgerId END)
+	GROUP BY POM.date,POM.voucherTypeId,POM.voucherNo,tbl_VoucherType.voucherTypeName,POM.invoiceNo,tbl_VoucherType.typeOfVoucher,POM.purchaseOrderMasterId  
+
+		UNION ALL
+		  SELECT
+		CONVERT(varchar(20),PSM.date, 106) AS Date , 
+				 PSM.voucherTypeId, 
+				 PSM.voucherNo, 
+				 tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+                 PSM.invoiceNo, 
+			     tbl_VoucherType.typeOfVoucher, 
+				 
+				 0 AS Debit,
+				 0 AS Credit, 
+                 SUM(CONVERT(DECIMAL(18,2),SP.inwardQty)) AS [Inward Qty], 
+		         SUM(CONVERT(DECIMAL(18,2),SP.outwardQty)) AS [Outward Qty], 
+				PSM.physicalStockMasterId  AS MasterId
+		 FROM      
+		  tbl_StockPosting AS SP 
+		  INNER JOIN tbl_PhysicalStockMaster AS PSM ON SP.voucherTypeId =PSM .voucherTypeId AND SP.voucherNo =PSM .voucherNo
+		   INNER JOIN
+                     
+                      tbl_VoucherType ON SP.voucherTypeId = tbl_VoucherType.voucherTypeId 
+		 WHERE   PSM.date BETWEEN @fromDate AND @toDate
+				 AND PSM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN PSM.voucherTypeId ELSE @voucherTypeId END)
+				  AND @ledgerId=0
+		GROUP BY  PSM.date,PSM.voucherTypeId, PSM.voucherNo,tbl_VoucherType.voucherTypeName,PSM.invoiceNo,tbl_VoucherType.typeOfVoucher,PSM.physicalStockMasterId
+	
+	UNION ALL
+		SELECT    
+		    CONVERT(varchar(20),SJM.date, 106) AS Date,
+			SJM.voucherTypeId AS voucherTypeId, 
+			SJM.voucherNo AS voucherNo, 
+			tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+            SJM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher AS typeOfVoucher, 
+			
+			 
+			0 As Debit,
+			0 AS Credit,
+			 
+            SUM(CONVERT(DECIMAL(18,2), tbl_StockPosting.inwardQty)) AS [Inward Qty], 
+			SUM(CONVERT(DECIMAL(18,2),tbl_StockPosting.outwardQty)) AS [Outward Qty], 
+			SJM.stockJournalMasterId  AS MasterId
+      FROM         tbl_StockJournalMaster AS SJM INNER JOIN
+                          tbl_VoucherType ON SJM.voucherTypeId = tbl_VoucherType.voucherTypeId INNER JOIN
+                      tbl_StockPosting ON SJM.voucherTypeId = tbl_StockPosting.voucherTypeId AND SJM.voucherNo=tbl_StockPosting.voucherNo		
+	  WHERE 	  
+	       SJM.date BETWEEN @fromDate AND @toDate
+		   AND SJM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN SJM.voucherTypeId ELSE @voucherTypeId END)
+		   AND @ledgerId=0
+	GROUP  BY SJM.date,SJM.voucherTypeId,SJM.voucherNo, tbl_VoucherType.voucherTypeName,SJM.invoiceNo,tbl_VoucherType.typeOfVoucher,SJM.stockJournalMasterId
+        
+UNION ALL
+			 SELECT   
+		CONVERT(varchar(20),DNM.date, 106) AS Date,
+	    DNM.voucherTypeId, 
+		DNM.voucherNo, 
+		tbl_VoucherType.voucherTypeName AS [Voucher Type],
+		DNM.invoiceNo AS [Invoice No], 
+		tbl_VoucherType.typeOfVoucher, 
+        
+		0 AS Debit,
+		0 AS Credit, 
+		SUM(CONVERT(DECIMAL(18,2),SP.inwardQty)) AS [Inward Qty], 
+		SUM(CONVERT(DECIMAL(18,2),SP.outwardQty)) AS [Outward Qty], 
+		DNM.deliveryNoteMasterId  AS MasterId
+    FROM       tbl_StockPosting AS SP  
+	INNER JOIN tbl_DeliveryNoteMaster AS DNM ON ((SP.againstVoucherTypeId=DNM.voucherTypeId) OR 
+	(SP.voucherTypeId=DNM.voucherTypeId AND SP.againstVoucherTypeId=0))AND ((SP.voucherNo=DNM.voucherNo AND SP.againstVoucherNo='NA') OR (SP.againstVoucherNo=DNM.voucherNo))
+	 INNER JOIN tbl_VoucherType ON DNM.voucherTypeId = tbl_VoucherType.voucherTypeId  
+                 WHERE 
+				 DNM.date BETWEEN @fromDate AND @toDate
+				 AND DNM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN DNM.voucherTypeId ELSE @voucherTypeId END)
+				  AND DNM.ledgerId=(CASE WHEN @ledgerId=0 THEN DNM.ledgerId ELSE @ledgerId END) 
+				   GROUP BY 
+	      DNM.date,DNM.voucherTypeId, DNM.voucherNo, tbl_VoucherType.voucherTypeName,DNM.invoiceNo ,tbl_VoucherType.typeOfVoucher,DNM.deliveryNoteMasterId
+
+
+UNION ALL
+	 SELECT     
+		CONVERT(varchar(20),MRM.date, 106) AS Date, 
+		tbl_VoucherType.voucherTypeId,
+		MRM.voucherNo, 
+		tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+        MRM.invoiceNo AS [Invoice No], 
+		tbl_VoucherType.typeOfVoucher, 
+		
+		0 AS Debit,
+		0 AS Credit, 
+		SUM(CONVERT(DECIMAL(18,2),SP.inwardQty)) AS [Inward Qty], 
+		SUM(CONVERT(DECIMAL(18,2),SP.outwardQty)) AS [Outward Qty], 
+		MRM.materialReceiptMasterId  AS MasterId
+	  FROM	 tbl_StockPosting AS SP 	
+	INNER JOIN	tbl_MaterialReceiptMaster AS MRM  ON ((SP.againstVoucherTypeId=MRM.voucherTypeId) OR 
+	(SP.voucherTypeId=MRM.voucherTypeId AND SP.againstVoucherTypeId=0))AND ((SP.voucherNo=MRM.voucherNo AND SP.againstVoucherNo='NA') OR (SP.againstVoucherNo=MRM.voucherNo))
+               INNER JOIN tbl_VoucherType ON MRM.voucherTypeId = tbl_VoucherType.voucherTypeId
+			    
+	WHERE MRM.date BETWEEN @fromDate AND @toDate
+				AND MRM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN MRM.voucherTypeId ELSE @voucherTypeId END)
+				AND MRM.ledgerId=(CASE WHEN @ledgerId=0 THEN MRM.ledgerId ELSE @ledgerId END)
+	GROUP BY
+			MRM.date,tbl_VoucherType.voucherTypeId, tbl_VoucherType.voucherTypeName,MRM.voucherNo, MRM.invoiceNo,tbl_VoucherType.typeOfVoucher,MRM.materialReceiptMasterId
+ 
+	UNION ALL
+		SELECT    
+			(CONVERT (varchar(20),ROM.date,106)) as Date, 
+			ROM .voucherTypeId, 
+			ROM.voucherNo, 
+			tbl_VoucherType.voucherTypeName AS [Voucher Type],
+			ROM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher, 
+			 
+			0 AS Debit,
+			0 AS Credit,
+			SUM(CONVERT(DECIMAL(18,2),tbl_StockPosting.inwardQty))  AS [Inward Qty], 
+			SUM(CONVERT(DECIMAL(18,2),tbl_StockPosting.outwardQty)) AS [Outward Qty], 
+			ROM.rejectionOutMasterId  AS MasterId
+	    FROM         tbl_RejectionOutMaster AS ROM 
+		INNER JOIN tbl_VoucherType ON ROM.voucherTypeId = tbl_VoucherType.voucherTypeId 
+        
+        INNER JOIN tbl_StockPosting ON tbl_VoucherType.voucherTypeId = tbl_StockPosting.againstVoucherTypeId 
+		WHERE ROM.date BETWEEN @fromDate AND @toDate
+			AND ROM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN ROM.voucherTypeId ELSE @voucherTypeId END)
+		    AND ROM.ledgerId=(CASE WHEN @ledgerId=0 THEN ROM.ledgerId ELSE @ledgerId END)
+	GROUP BY ROM.date,ROM.voucherTypeId,ROM.voucherNo,ROM.invoiceNo,tbl_VoucherType.voucherTypeName,tbl_VoucherType.typeOfVoucher,ROM.rejectionOutMasterId
+ 
+UNION ALL
+		SELECT    (convert (varchar(20),RIM.date,106)) as Date, 
+			 RIM.voucherTypeId,  
+			 RIM.voucherNo,  
+			 tbl_VoucherType.voucherTypeName AS [Voucher Type],
+			 RIM.invoiceNo AS [Invoice No], 
+			 tbl_VoucherType.typeOfVoucher, 
+			 
+			 0 AS Debit,
+			 0 AS Credit,
+			 SUM(CONVERT(DECIMAL(18,2), tbl_StockPosting.inwardQty))  AS [Inward Qty] , 
+			 SUM(CONVERT(DECIMAL(18,2),tbl_StockPosting.outwardQty)) AS [Outward Qty],
+			 RIM.rejectionInMasterId  AS MasterId
+		FROM         tbl_RejectionInMaster  AS RIM INNER JOIN
+               tbl_VoucherType ON RIM.voucherTypeId = tbl_VoucherType.voucherTypeId INNER JOIN
+              
+               tbl_StockPosting ON tbl_VoucherType.voucherTypeId = tbl_StockPosting.againstVoucherTypeId
+	    WHERE RIM.date BETWEEN @fromDate AND @toDate
+			   AND RIM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN RIM.voucherTypeId ELSE @voucherTypeId END)
+			   AND RIM.ledgerId=(CASE WHEN @ledgerId=0 THEN RIM.ledgerId ELSE @ledgerId END)
+			   GROUP BY RIM.date, RIM.voucherTypeId,  RIM.voucherNo, RIM.invoiceNo, tbl_VoucherType.voucherTypeName,tbl_VoucherType.typeOfVoucher,RIM.rejectionInMasterId
+		
+UNION ALL
+	  SELECT    
+	     CONVERT(VARCHAR(20),PM.date,106)AS Date, 
+	     PM.voucherTypeId, 
+		 PM.voucherNo, 
+		 tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+	     PM.invoiceNo AS [Invoice No], 
+		 tbl_VoucherType.typeOfVoucher, 
+		 PM.grandTotal AS Debit,
+		 PM.grandTotal AS Credit,
+		
+		 0 AS [Inward Qty],
+         0 AS [Outward Qty],
+		 PM.purchaseMasterId AS MasterId
+	 FROM    tbl_LedgerPosting AS LP  
+		     INNER JOIN  tbl_PurchaseMaster AS PM ON LP.voucherNo=PM.voucherNo AND LP.voucherTypeId=PM.voucherTypeId 
+                     INNER JOIN
+	                        tbl_VoucherType ON PM.voucherTypeId = tbl_VoucherType.voucherTypeId
+	 WHERE PM.date BETWEEN @fromDate AND @toDate
+			   AND PM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN PM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+	GROUP BY PM.date,PM.voucherTypeId,PM.voucherNo,tbl_VoucherType.voucherTypeName,PM.invoiceNo,tbl_VoucherType.typeOfVoucher, PM.purchaseMasterId,PM.grandTotal
+ 
+UNION ALL
+		SELECT     
+			(convert (varchar(20),SM.date,106)) as Date, 
+			SM.voucherTypeId, 
+			SM.voucherNo, 
+			tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+			SM.invoiceNo AS [Invoice No], 
+            tbl_VoucherType.typeOfVoucher, 
+			 (CONVERT(DECIMAL(18,2), SM.grandTotal))AS Debit,
+			 (CONVERT(DECIMAL(18,2), SM.grandTotal))AS Credit,
+			
+			0 AS [Inward Qty],
+            0 AS [Outward Qty],
+			SM.salesMasterId AS MasterId
+		 FROM    tbl_LedgerPosting AS LP  
+		     INNER JOIN  tbl_SalesMaster AS SM ON LP.voucherNo=SM.voucherNo AND LP.voucherTypeId=SM.voucherTypeId 
+                         INNER JOIN
+                      tbl_VoucherType ON SM.voucherTypeId = tbl_VoucherType.voucherTypeId
+		 WHERE SM.date BETWEEN @fromDate AND @toDate
+			   AND SM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN SM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+			   GROUP BY SM.date,SM.voucherTypeId,SM.voucherNo,tbl_VoucherType.voucherTypeName,SM.invoiceNo,tbl_VoucherType.typeOfVoucher,SM.salesMasterId,SM.grandTotal
+
+	UNION ALL
+	    SELECT    
+			(convert (varchar(20),CNM.date,106)) as Date, 
+			CNM.voucherTypeId, 
+			CNM.voucherNo, 
+			tbl_VoucherType.voucherTypeName  AS [Voucher Type], 
+	        CNM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher, 
+			
+			SUM(CONVERT(DECIMAL(18,2), LP.debit))AS Debit,
+		    SUM(CONVERT(DECIMAL(18,2), LP.credit)) AS Credit,
+			
+			0 AS [Inward Qty],
+            0 AS [Outward Qty],
+	        CNM.creditNoteMasterId as MasterId
+	      FROM    tbl_LedgerPosting AS LP  
+		     INNER JOIN  tbl_CreditNoteMaster AS CNM ON LP.voucherNo=CNM.voucherNo AND LP.voucherTypeId=CNM.voucherTypeId 
+                  INNER JOIN tbl_VoucherType ON LP.voucherTypeId = tbl_VoucherType.voucherTypeId 
+				  
+	              
+		 WHERE CNM.date BETWEEN @fromDate AND @toDate
+			   AND CNM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN CNM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+			   GROUP BY  CNM.date,CNM.voucherTypeId,CNM.voucherNo,tbl_VoucherType.voucherTypeName,CNM.invoiceNo,tbl_VoucherType.typeOfVoucher,CNM.creditNoteMasterId
+ 
+ UNION ALL
+        SELECT     
+			(convert (varchar(20),DNM.date,106)) as Date, 
+			DNM.voucherTypeId, 
+			DNM.voucherNo, 
+			tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+            DNM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher, 
+			
+			SUM(CONVERT(DECIMAL(18,2), LP.debit))AS Debit,
+		    SUM(CONVERT(DECIMAL(18,2), LP.credit)) AS Credit,
+			0 AS [Inward Qty],
+            0 AS [Outward Qty],
+            DNM.debitNoteMasterId  AS MasterId
+		FROM    tbl_LedgerPosting AS LP  
+		     INNER JOIN  tbl_DebitNoteMaster AS DNM ON LP.voucherNo=DNM.voucherNo AND LP.voucherTypeId=DNM.voucherTypeId 
+                        
+                      
+                    INNER JOIN  tbl_VoucherType ON LP.voucherTypeId = tbl_VoucherType.voucherTypeId 
+	    WHERE DNM.date BETWEEN @fromDate AND @toDate
+			   AND DNM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN DNM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+ GROUP BY DNM.date,DNM.voucherTypeId,DNM.voucherNo,tbl_VoucherType.voucherTypeName,DNM.invoiceNo,tbl_VoucherType.typeOfVoucher,DNM.debitNoteMasterId
+ 
+UNION ALL
+		SELECT     
+			CONVERT(VARCHAR(20),PRM.date,106) AS Date, 
+			PRM.voucherTypeId, 
+			PRM.voucherNo, 
+            tbl_VoucherType.voucherTypeName  AS [Voucher Type], 
+			PRM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher, 
+			 
+           (CONVERT(DECIMAL(18,2), PRM.grandTotal))AS Debit,
+		   (CONVERT(DECIMAL(18,2), PRM.grandTotal)) AS Credit,
+			0 AS [Inward Qty],
+            0 AS [Outward Qty], 
+			 PRM.purchaseReturnMasterId AS MasterId
+		FROM    tbl_LedgerPosting AS LP  
+		     INNER JOIN  tbl_PurchaseReturnMaster AS PRM ON LP.voucherNo=PRM.voucherNo AND LP.voucherTypeId=PRM.voucherTypeId 
+                   INNER JOIN    tbl_VoucherType ON PRM.voucherTypeId = tbl_VoucherType.voucherTypeId 
+		WHERE PRM.date BETWEEN @fromDate AND @toDate
+			   AND PRM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN PRM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+	GROUP BY PRM.date,PRM.voucherTypeId,PRM.voucherNo,tbl_VoucherType.voucherTypeName,PRM.invoiceNo,tbl_VoucherType.typeOfVoucher, PRM.purchaseReturnMasterId,PRM.grandTotal
+
+			   UNION ALL
+	  SELECT    
+			CONVERT(varchar(20),SQM.date, 106) AS Date, 
+			SQM.voucherTypeId,
+			 SQM.voucherNo, 
+			 tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+              SQM.invoiceNo, 
+			  tbl_VoucherType.typeOfVoucher, 
+			 
+			  SUM(CONVERT(DECIMAL(18,2),SQM.totalAmount))  AS Debit,
+			 0 AS Credit,
+			 0 AS [Inward Qty],
+			 0  AS [Outward Qty],
+					  SQM.quotationMasterId  AS MasterId
+     FROM         tbl_SalesQuotationMaster AS SQM INNER JOIN
+                     
+                      tbl_VoucherType ON SQM.voucherTypeId = tbl_VoucherType.voucherTypeId 
+                     
+	 WHERE      SQM.date BETWEEN @fromDate AND @toDate
+				 AND SQM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN SQM.voucherTypeId ELSE @voucherTypeId END)
+				  AND SQM.ledgerId=(CASE WHEN @ledgerId=0 THEN SQM.ledgerId ELSE @ledgerId END) 
+		GROUP BY SQM.date,SQM.voucherTypeId,SQM.voucherNo,tbl_VoucherType.voucherTypeName,SQM.invoiceNo,tbl_VoucherType.typeOfVoucher,  SQM. quotationMasterId  
+		
+UNION ALL
+		SELECT     
+			 CONVERT(varchar(20),SOM.date, 106) AS Date,
+			 SOM.voucherTypeId, 
+			 SOM.voucherNo,
+							
+			 tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+			 SOM.invoiceNo, 
+             tbl_VoucherType.typeOfVoucher, 
+			
+			 SUM(CONVERT(DECIMAL(18,2),SOM.totalAmount))  AS Debit,
+			 0 AS Credit,
+			 0 AS [Inward Qty],
+			 0  AS [Outward Qty],
+			 SOM.salesOrderMasterId  AS MasterId
+    FROM        
+                      tbl_SalesOrderMaster  AS SOM  INNER JOIN
+                      tbl_VoucherType ON SOM.voucherTypeId = tbl_VoucherType.voucherTypeId 
+                     
+	WHERE      SOM.date BETWEEN @fromDate AND @toDate
+				 AND SOM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN SOM.voucherTypeId ELSE @voucherTypeId END)
+				  AND SOM.ledgerId=(CASE WHEN @ledgerId=0 THEN SOM.ledgerId ELSE @ledgerId END) 
+		GROUP BY SOM.date,SOM.voucherTypeId,SOM.voucherNo,tbl_VoucherType.voucherTypeName,SOM.invoiceNo,tbl_VoucherType.typeOfVoucher,SOM.salesOrderMasterId
+  
+UNION ALL
+		SELECT     CONVERT(VARCHAR(20),SRM.date,106) AS Date, 
+			SRM.voucherTypeId, 
+			SRM.voucherNo, 
+			tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+            SRM.invoiceNo AS [Invoice No], 
+			tbl_VoucherType.typeOfVoucher, 
+			(CONVERT(DECIMAL(18,2), SRM.grandTotal))AS Debit,
+			(CONVERT(DECIMAL(18,2), SRM.grandTotal))AS Credit,
+		
+			0 AS [Inward Qty],
+            0 AS [Outward Qty], 
+            SRM.salesReturnMasterId AS MasterId
+		FROM    tbl_LedgerPosting AS LP  
+		     INNER JOIN  tbl_SalesReturnMaster  AS SRM ON LP.voucherNo=SRM.voucherNo AND LP.voucherTypeId=SRM.voucherTypeId 
+              INNER JOIN tbl_VoucherType ON SRM.voucherTypeId = tbl_VoucherType.voucherTypeId 
+              
+		WHERE SRM.date BETWEEN @fromDate AND @toDate
+			   AND SRM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN SRM.voucherTypeId ELSE @voucherTypeId END)
+			   AND LP.ledgerId=(CASE WHEN @ledgerId=0 THEN LP.ledgerId ELSE @ledgerId END)
+	GROUP BY SRM.date,SRM.voucherTypeId,SRM.voucherNo,tbl_VoucherType.voucherTypeName,SRM.invoiceNo,tbl_VoucherType.typeOfVoucher,SRM.salesReturnMasterId,SRM.grandTotal
+
+	UNION ALL
+	SELECT      
+			 CONVERT (VARCHAR(20),AP.date,106) AS Date, 
+			 AP.voucherTypeId,
+			 AP.voucherNo, 
+			 tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+             AP.invoiceNo AS [Invoice No], 
+			 tbl_VoucherType.typeOfVoucher, 
+			 
+			 0 AS Debit,
+			SUM(CONVERT(DECIMAL(18,2),AP.amount))AS Credit,
+			 0 AS [Inward Qty],
+             0 AS [Outward Qty], 
+             AP.advancePaymentId AS MasterId
+     FROM         tbl_AdvancePayment AS AP INNER JOIN
+                     
+                      tbl_VoucherType ON AP.voucherTypeId = tbl_VoucherType.voucherTypeId
+	 WHERE AP.date BETWEEN @fromDate AND @toDate
+			   AND AP.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN AP.voucherTypeId ELSE @voucherTypeId END)
+			   AND AP.ledgerId=(CASE WHEN @ledgerId=0 THEN AP.ledgerId ELSE @ledgerId END)
+	 GROUP BY 
+	      AP.date,AP.voucherTypeId, AP.voucherNo, tbl_VoucherType.voucherTypeName,AP.invoiceNo ,tbl_VoucherType.typeOfVoucher,AP.advancePaymentId
+	
+	UNION ALL
+	  SELECT     
+		CONVERT(VARCHAR(20),DSVM.date,106) AS Date,
+	    DSVM.voucherTypeId, 
+		DSVM.voucherNo, 
+	    tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+		DSVM.invoiceNo, 
+		tbl_VoucherType.typeOfVoucher, 
+		 
+	    SUM(CONVERT(DECIMAL(18,2), DSVM.totalAmount)) AS Debit,
+		0 AS Credit, 
+		0 AS [Inward Qty],
+        0 AS [Outward Qty],
+		DSVM.dailySalaryVoucherMasterId AS MasterId
+	  FROM         tbl_DailySalaryVoucherMaster AS DSVM INNER JOIN
+	                tbl_VoucherType ON DSVM.voucherTypeId = tbl_VoucherType.voucherTypeId
+	  WHERE DSVM.date BETWEEN @fromDate AND @toDate
+			   AND DSVM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN DSVM.voucherTypeId ELSE @voucherTypeId END)
+			   AND DSVM.ledgerId=(CASE WHEN @ledgerId=0 THEN DSVM.ledgerId ELSE @ledgerId END) 
+	  GROUP  BY DSVM.date,DSVM.voucherTypeId,DSVM.voucherNo, tbl_VoucherType.voucherTypeName,DSVM.invoiceNo,tbl_VoucherType.typeOfVoucher,DSVM.dailySalaryVoucherMasterId 
+	  
+	   UNION ALL
+   SELECT     
+		  CONVERT(VARCHAR(20),SVM.date,106) AS Date, 
+		  SVM.voucherTypeId, 
+		  SVM.voucherNo, 
+		  tbl_VoucherType.voucherTypeName AS [Voucher Type], 
+	      SVM.invoiceNo AS [Invoice No], 
+		  tbl_VoucherType.typeOfVoucher, 
+		  
+		  SUM(CONVERT(DECIMAL(18,2),SVM.totalAmount)) AS Debit ,
+		  0 AS Credit,
+		  0 AS [Inward Qty],
+          0 AS [Outward Qty],
+		  SVM.salaryVoucherMasterId AS MasterId
+	  FROM         tbl_SalaryVoucherMaster AS SVM INNER JOIN
+	                        
+	                        tbl_VoucherType ON SVM.voucherTypeId = tbl_VoucherType.voucherTypeId
+	  WHERE SVM.date BETWEEN @fromDate AND @toDate
+			   AND SVM.voucherTypeId=(CASE WHEN @voucherTypeId=0 THEN SVM.voucherTypeId ELSE @voucherTypeId END)
+			   AND SVM.ledgerId=(CASE WHEN @ledgerId=0 THEN SVM.ledgerId ELSE @ledgerId END)
+	  GROUP BY SVM.date,SVM.voucherTypeId,SVM.voucherNo,tbl_VoucherType.voucherTypeName,SVM.invoiceNo,tbl_VoucherType.typeOfVoucher,SVM.salaryVoucherMasterId
+           
+
+) AS TEMP 
+WHERE TEMP.MasterId<>0
+END
+GO
+
+------------------------------------------------------------------------------------------
+dbo.InvoiceNumberCombofillUnderVoucherType
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE  [dbo].[InvoiceNumberCombofillUnderVoucherType]
+  
+-- Create date:<07-Aug-2013>
+-- Description: <Stored procedure  for Batch Add>
+@voucherTypeName VARCHAR(MAX),
+@MasterId	decimal(18,0)
+AS
+	
+if exists (select voucherTypeName from tbl_Vouchertype WHERE 
+typeOfVoucher='PDC Payable' and voucherTypeName=@voucherTypeName)
+begin
+
+select DISTINCT PDC.pdcPayableMasterId as MasterId,
+PDC.invoiceNo + ' / ' + AL.ledgerName + ' / ' +  CONVERT(VARCHAR,PDC.chequeDate,3) AS invoiceNo,
+PDC.voucherNo as voucherNo
+from tbl_PDCPayableMaster as PDC			
+
+left join tbl_VoucherType as VT on PDC.VoucherTypeId=VT.VoucherTypeId  
+left outer join tbl_PDCClearanceMaster as PDCCL on PDC.pdcPayableMasterId=PDCCL.againstId
+inner join tbl_AccountLedger AL on PDC.ledgerId = AL.ledgerId
+where VT.voucherTypeName=@voucherTypeName 
+AND PDC.pdcPayableMasterId in (SELECT PDC.pdcPayableMasterId  
+FROM tbl_PDCPayableMaster EXCEPT (SELECT tbl_PDCClearanceMaster.againstId 
+FROM tbl_PDCClearanceMaster WHERE tbl_PDCClearanceMaster.againstId!=@MasterId and type = @voucherTypeName))
+
+end
+
+else if exists (select voucherTypeName from tbl_Vouchertype 
+WHERE typeOfVoucher='PDC Receivable' and voucherTypeName=@voucherTypeName)
+begin
+ 
+select DISTINCT PDCR.pdcReceivableMasterId as MasterId,PDCR.invoiceNo,
+	PDCR.voucherNo as voucherNo
+	from tbl_PDCReceivableMaster as PDCR
+
+left outer join tbl_AccountLedger as tbl_AccountLedger on PDCR.ledgerId=tbl_AccountLedger.ledgerId
+left outer join tbl_PDCClearanceMaster as PDCCL on PDCR.pdcReceivableMasterId=PDCCL.againstId
+left outer join tbl_VoucherType as VT on PDCR.VoucherTypeId=VT.VoucherTypeId 
+ 
+where VT.voucherTypeName=@voucherTypeName 
+and  PDCR.pdcReceivableMasterId in (SELECT PDCR.pdcReceivableMasterId  
+FROM tbl_PDCReceivableMaster EXCEPT (SELECT tbl_PDCClearanceMaster.againstId 
+FROM tbl_PDCClearanceMaster WHERE tbl_PDCClearanceMaster.againstId!=@MasterId and type = @voucherTypeName))
+end
+GO
+
+------------------------------------------------------------------------------------------
+dbo.LedgerDetailsFillCorrespondingToledgerId
+------------------------------------------------------------------------------------------
+
+CREATE PROCEDURE [dbo].[LedgerDetailsFillCorrespondingToledgerId]
+
+	@fromDate DATETIME,
+	@toDate DATETIME,
+	@ledgerId VARCHAR(50),	
+	@noOfDecimalPlace int
+AS
+	SELECT  
+	ledgerId,
+	ledgerName,
+	CASE WHEN CAST(ROUND(isnull(SUM(Opening) ,0),2)AS DECIMAL(24,2))<0 THEN
+	  CAST(CAST(ROUND(isnull(SUM(-Opening) ,0),2)AS DECIMAL(24,2))AS VARCHAR(50))--+'Cr'
+	  ELSE
+	  CAST(CAST(ROUND(isnull(SUM(0) ,0),2)AS DECIMAL(24,2))AS VARCHAR(50))--+'Cr'
+	  END AS OpeningCredit,
+	CASE WHEN CAST(ROUND(isnull(SUM(Opening) ,0),2)AS DECIMAL(24,2))>=0 THEN
+	  CAST(CAST(ROUND(isnull(SUM(Opening) ,0),2)AS DECIMAL(24,2))AS VARCHAR(50))--+'Dr'
+	  ELSE
+	  CAST(CAST(ROUND(isnull(SUM(0) ,0),2)AS DECIMAL(24,2))AS VARCHAR(50))--+'Dr'
+	  END AS OpeningDebit
+	
+	FROM
+	( 
+	   SELECT
+			B.ledgerId ,
+			B.ledgerName ,
+			(SELECT  
+			  ISNULL(SUM(LP.debit),0)-ISNULL(SUM(LP.credit), 0) AS OP
+			FROM tbl_LedgerPosting AS LP
+
+			--WHERE ((LP.ledgerId = B.ledgerId AND LP.date<@fromDate AND LP.voucherTypeId<>1) OR (LP.voucherTypeId=1 AND  LP.date=@fromDate AND LP.ledgerId = B.ledgerId ))) 
+
+			WHERE LP.ledgerId=B.ledgerId AND ((LP.date=@fromDate AND LP.voucherTypeId=1) OR LP.date<@fromDate))
+
+			AS Opening
+	FROM  tbl_AccountLedger AS B 
+	WHERE  ledgerId= @ledgerId
+	
+	)AS TEMP
+	GROUP BY ledgerId,ledgerName,opening
+	  
+	SELECT
+	ledgerId,
+	ledgerName,
+	voucherTypeId,
+	typeofVoucher,
+	masterId,	
+	voucherTypeName,
+	REPLACE(CONVERT(VARCHAR(11),date, 106), ' ', '-')AS date,
+	Convert(decimal(24,2),Round(isnull((debit),0),@noOfDecimalPlace))AS Debit,
+	Convert(decimal(24,2),ROUND(ISNULL((Credit),0),@noOfDecimalPlace))AS Credit,
+	 POS,
+	 masterVoucherNo,
+	masterNarration
+	 FROM(	
+	 SELECT 
+		LP.voucherTypeId, 
+		LP.date,		
+		LP.ledgerId,
+		AL.ledgerName,
+		VT.voucherTypeName,
+		VT.typeofVoucher,
+		SM.POS,		
+		ISNULL(CM.contraMasterId,ISNULL(SVM.salaryVoucherMasterId,ISNULL(PYM.paymentMasterId ,ISNULL(PDCCM.pdcClearanceMasterId,ISNULL(PDCPM.pdcPayableMasterId,ISNULL(PDCRM.pdcReceivableMasterId ,ISNULL(PM.purchaseMasterId,ISNULL(RM.receiptMasterId,ISNULL(SM.salesMasterId,ISNULL(SV.serviceMasterId,isnull(JM.journalMasterId,ISNULL(CNM.creditNoteMasterId,ISNULL(DNM.debitNoteMasterId,ISNULL(AP.advancePaymentId, 0)))))))))))))) AS masterId,
+		--ISNULL(CM.voucherNo,ISNULL(SVM.voucherNo,ISNULL(PYM.voucherNo ,ISNULL(PDCCM.voucherNo,ISNULL(PDCPM.voucherNo,ISNULL(PDCRM.voucherNo ,ISNULL(PM.voucherNo,ISNULL(RM.voucherNo,ISNULL(SM.voucherNo,ISNULL(SV.voucherNo,isnull(JM.voucherNo,ISNULL(CNM.voucherNo,ISNULL(DNM.voucherNo,ISNULL(AP.voucherNo, 0)))))))))))))) AS masterVoucherNo,
+		ISNULL(CM.invoiceNo,ISNULL(SVM.invoiceNo,ISNULL(PYM.invoiceNo ,ISNULL(PDCCM.invoiceNo,ISNULL(PDCPM.invoiceNo,ISNULL(PDCRM.invoiceNo ,ISNULL(PM.invoiceNo,ISNULL(RM.invoiceNo,ISNULL(SM.invoiceNo,ISNULL(SV.invoiceNo,isnull(JM.invoiceNo,ISNULL(CNM.invoiceNo,ISNULL(DNM.invoiceNo,ISNULL(AP.invoiceNo, 0)))))))))))))) AS masterVoucherNo,
+		ISNULL(CM.narration,ISNULL(SVM.narration,ISNULL(PYM.narration ,ISNULL(PDCCM.narration,ISNULL(PDCPM.narration,ISNULL(PDCRM.narration ,ISNULL(PM.narration,ISNULL(RM.narration,ISNULL(SM.narration,ISNULL(SV.narration,isnull(JM.narration,ISNULL(CNM.narration,ISNULL(DNM.narration,ISNULL(AP.narration, '*')))))))))))))) AS masterNarration,
+		
+		--(ISNULL((LP.debit), 0))AS debit,
+		--(ISNULL((LP.credit), 0))AS credit
+		
+		(SUM(ISNULL((LP.debit), 0)))AS debit,
+		(SUM(ISNULL((LP.credit), 0)))AS credit
+		
+		FROM  tbl_LedgerPosting  AS LP   
+	    INNER  JOIN tbl_AccountLedger AS AL  ON LP.ledgerId  = AL.ledgerId 
+		INNER JOIN tbl_VoucherType as VT on VT.voucherTypeId=LP.voucherTypeId
+		LEFT OUTER JOIN tbl_ContraMaster AS CM ON CM.voucherNo  = LP.voucherNo AND LP.voucherTypeId=CM.voucherTypeId --AND LP.ledgerId=CM.ledgerId  
+		LEFT OUTER JOIN tbl_PaymentMaster AS PYM ON PYM.voucherNo  = LP.voucherNo AND LP.voucherTypeId=PYM.voucherTypeId --AND LP.ledgerId=PYM.ledgerId
+		LEFT OUTER JOIN tbl_PDCClearanceMaster AS PDCCM ON PDCCM.voucherNo  = LP.voucherNo AND LP.voucherTypeId=PDCCM.voucherTypeId --AND LP.ledgerId=PDCCM.ledgerId
+		LEFT OUTER JOIN tbl_PDCPayableMaster AS PDCPM ON PDCPM.voucherNo  = LP.voucherNo AND LP.voucherTypeId=PDCPM.voucherTypeId --AND LP.ledgerId=PDCPM.ledgerId
+		LEFT OUTER JOIN tbl_PDCReceivableMaster AS PDCRM ON PDCRM.voucherNo  = LP.voucherNo AND LP.voucherTypeId=PDCRM.voucherTypeId --AND LP.ledgerId=PDCRM.ledgerId
+		LEFT OUTER JOIN tbl_PurchaseMaster AS PM ON PM.voucherNo  = LP.voucherNo AND LP.voucherTypeId=PM.voucherTypeId --AND LP.ledgerId=PM.ledgerId
+
+		LEFT OUTER JOIN tbl_ReceiptMaster AS RM ON RM.voucherNo  = LP.voucherNo AND LP.voucherTypeId=RM.voucherTypeId --AND LP.ledgerId=RM.ledgerId
+		LEFT OUTER JOIN tbl_SalesMaster AS SM ON SM.voucherNo  = LP.voucherNo AND LP.voucherTypeId=SM.voucherTypeId --AND LP.ledgerId=SM.ledgerId
+		
+		LEFT OUTER JOIN tbl_ServiceMaster AS SV ON SV.voucherNo=LP.voucherNo AND LP.voucherTypeId=SV.voucherTypeId
+		LEFT OUTER JOIN tbl_JournalMaster AS JM ON JM.voucherNo=LP.voucherNo AND LP.voucherTypeId=JM.voucherTypeId
+		LEFT OUTER JOIN tbl_CreditNoteMaster AS CNM ON CNM.voucherNo=LP.voucherNo AND LP.voucherTypeId=CNM.voucherTypeId
+		LEFT OUTER JOIN tbl_DebitNoteMaster AS DNM ON DNM.voucherNo=LP.voucherNo AND LP.voucherTypeId=DNM.voucherTypeId
+		LEFT OUTER JOIN tbl_AdvancePayment AS AP ON AP.voucherNo=LP.voucherNo AND LP.voucherTypeId=AP.voucherTypeId
+		LEFT OUTER JOIN tbl_SalaryVoucherMaster AS SVM ON SVM.voucherNo=LP.voucherNo AND LP.voucherTypeId=SVM.voucherTypeId
+		WHERE     (LP.ledgerId = @ledgerId)  AND (LP.date BETWEEN @fromDate AND @toDate) 
+	    AND( (LP.voucherTypeId <>1))
+	   group by LP.voucherTypeId,LP.date,LP.ledgerId,AL.ledgerName,
+	   --LP.debit,Lp.Credit,
+	   VT.voucherTypeName,VT.typeofVoucher,
+	   CM.contraMasterId,CM.invoiceNo,CM.narration,PYM.paymentMasterId ,
+	   PYM.invoiceNo,PYM.narration,PDCCM.pdcClearanceMasterId,PDCCM.invoiceNo,
+	   PDCCM.narration,PDCPM.pdcPayableMasterId,PDCPM.invoiceNo,PDCPM.narration,
+	   PDCRM.pdcReceivableMasterId ,PDCRM.invoiceNo,
+	   PDCRM.narration,PM.purchaseMasterId,PM.invoiceNo,PM.narration,
+	   RM.receiptMasterId,RM.invoiceNo,RM.narration,
+	   SM.salesMasterId,SM.invoiceNo,SM.narration,
+	   SV.serviceMasterId,SV.invoiceNo,SV.narration,JM.journalMasterId,JM.invoiceNo,
+	   JM.narration,CNM.creditNoteMasterId,CNM.invoiceNo,CNM.narration,DNM.debitNoteMasterId,DNM.invoiceNo,DNM.narration,
+	   AP.advancePaymentId,AP.invoiceNo,AP.narration,
+	   SVM.salaryVoucherMasterId,SVM.invoiceNo,SVM.narration,SM.POS,SM.invoiceNo,SM.narration 	
+	   
+
+)AS TEMP 
+where Debit<>0 OR Credit<>0
+GROUP BY date,voucherTypeId,ledgerName,ledgerId,debit,credit,voucherTypeName,masterId,masterVoucherNo,masterNarration,typeofVoucher,POS
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCClearanceFillDetails
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCClearanceFillDetails]
+
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure for filling  PDCClearance details>
+
+@voucherTypeName VARCHAR(MAX),
+@MasterId	decimal(18,0)
+
+AS
+if exists (select voucherTypeName from tbl_Vouchertype WHERE 
+typeOfVoucher='PDC Payable' and voucherTypeName=@voucherTypeName)
+begin
+
+select DISTINCT
+VT.voucherTypeName as voucherTypeName,PDC.voucherNo as voucherNo,
+			CONVERT(varchar(20),PDC.date,106) AS date,PDC.ledgerId,
+			convert(decimal(18,2),amount,2) as amount,
+			PDC.narration as Narration,tbl_AccountLedger.ledgerName as ledgerName,
+			CONVERT(VARCHAR(20),PDC.chequeDate,106) as checkDate,PDC.chequeNo as chequeNo,PDC.BankId,
+			(select ledgerName from tbl_AccountLedger where tbl_AccountLedger.ledgerId=PDC.bankId)  as Bank 
+			from tbl_PDCPayableMaster as PDC
+inner join tbl_AccountLedger as tbl_AccountLedger on PDC.ledgerId=tbl_AccountLedger.ledgerId
+left join tbl_VoucherType as VT on PDC.VoucherTypeId=VT.VoucherTypeId  
+left outer join tbl_PDCClearanceMaster as PDCCL on PDC.pdcPayableMasterId=PDCCL.againstId
+where VT.voucherTypeName=@voucherTypeName and PDC.pdcPayableMasterId =@MasterId
+AND PDC.pdcPayableMasterId in (SELECT PDC.pdcPayableMasterId  
+FROM tbl_PDCPayableMaster EXCEPT (SELECT tbl_PDCClearanceMaster.againstId FROM 
+tbl_PDCClearanceMaster WHERE tbl_PDCClearanceMaster.againstId!=@MasterId ))
+
+end
+else if exists (select voucherTypeName=@voucherTypeName from tbl_Vouchertype 
+WHERE typeOfVoucher='PDC Receivable' and voucherTypeName=@voucherTypeName)
+begin
+select DISTINCT 
+VT.voucherTypeName as voucherTypeName,PDCR.voucherNo as voucherNo,
+			CONVERT(varchar(20),PDCR.date,106) AS date,PDCR.ledgerId,
+			convert(decimal(18,2),amount,2) as amount,
+			PDCR.narration as Narration,tbl_AccountLedger.ledgerName as ledgerName,
+			CONVERT(VARCHAR(20),PDCR.chequeDate,106) as checkDate,PDCR.chequeNo as chequeNo,PDCR.BankId,
+			(select ledgerName from tbl_AccountLedger where tbl_AccountLedger.ledgerId=PDCR.bankId)  as Bank 
+			from tbl_PDCReceivableMaster as PDCR
+
+inner join tbl_AccountLedger as tbl_AccountLedger on PDCR.ledgerId=tbl_AccountLedger.ledgerId
+full outer join tbl_PDCClearanceMaster as PDCCL on PDCR.pdcReceivableMasterId=PDCCL.againstId
+left join tbl_VoucherType as VT on PDCR.VoucherTypeId=VT.VoucherTypeId  
+where VT.voucherTypeName=@voucherTypeName and PDCR.pdcReceivableMasterId =@MasterId
+and  PDCR.pdcReceivableMasterId in (SELECT PDCR.pdcReceivableMasterId  
+FROM tbl_PDCReceivableMaster EXCEPT (SELECT tbl_PDCClearanceMaster.againstId 
+FROM tbl_PDCClearanceMaster WHERE tbl_PDCClearanceMaster.againstId!=@MasterId))
+
+end
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCClearanceRegisterSearch
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCClearanceRegisterSearch]
+
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to search in PDCClearance register >
+
+@voucherTypeName VARCHAR(MAX),
+@ledgerName VARCHAR(MAX),
+@toDate datetime,
+@fromDate datetime,
+@chequeNo varchar(Max),
+@bankId decimal(18,0),
+@status VARCHAR(MAX)
+
+AS
+IF (@voucherTypeName='All')
+BEGIN
+SELECT 
+			PDCL.PDCClearanceMasterId,
+			PDCL.invoiceNo as voucherNo,
+			VT.voucherTypeName,
+			PDCL.suffixPrefixId,
+			PDCL.againstId as againstId,
+			CONVERT(VARCHAR(MAX),PDCL.date,106) as date, 
+			PDCL.narration,
+			PDCL.userId,
+			PDCL.voucherTypeId,
+			PDCL.financialYearId,
+			PDCL.status,
+			tbl_AccountLedger.ledgerName,
+			PDCL.type,
+			(case  VT.typeOfVoucher
+			when'PDC Payable'
+			then
+				 CONVERT(DECIMAL(18,2),PDC.amount) 
+			when 'PDC Receivable'
+			then
+			 CONVERT(DECIMAL(18,2),PDCR.amount)
+			end) as amount
+		FROM tbl_PDCClearanceMaster as PDCL
+			left JOIN tbl_PDCPayableMaster as PDC on PDCL.againstId=PDC.pdcPayableMasterId
+			left JOIN tbl_PDCReceivableMaster as PDCR on PDCL.againstId=PDCR.pdcReceivableMasterId
+			INNER JOIN tbl_AccountLedger ON PDCL.ledgerId = tbl_AccountLedger.ledgerId
+			INNER JOIN tbl_VoucherType as VT on PDCL.type=VT.voucherTypeName
+					WHERE (PDCL.date BETWEEN @fromDate and @toDate) 
+	  AND 
+         (tbl_AccountLedger.ledgerName = (CASE WHEN @ledgerName = 'All' THEN tbl_AccountLedger.ledgerName ELSE @ledgerName END))
+AND (VT.voucherTypeName=(CASE WHEN @voucherTypeName = 'All' THEN VT.voucherTypeName ELSE @voucherTypeName END)) 
+			AND (PDC.chequeNo  LIKE (CASE WHEN @chequeNo = '' THEN PDC.chequeNo ELSE @chequeNo + '%' END))
+		    AND (PDC.bankId=CASE WHEN @bankId=0 THEN PDC.bankId ELSE @bankId END)
+			AND (PDCL.status=CASE WHEN @status='All' THEN PDCL.status ELSE @status END)
+		
+end
+else if exists (select voucherTypeName from tbl_Vouchertype WHERE 
+typeOfVoucher='PDC Payable' and voucherTypeName=@voucherTypeName)
+begin
+
+SELECT			PDC.pdcPayableMasterId,
+				CONVERT(DECIMAL(18,2),PDC.amount)AS amount,
+			PDCL.PDCClearanceMasterId,
+			
+			PDCL.invoiceNo as voucherNo,
+			PDCL.againstId as againstId,
+			PDCL.suffixPrefixId,
+			CONVERT(VARCHAR(MAX),PDCL.date,106) as date, 
+			PDCL.narration,
+			PDCL.userId,
+			PDCL.voucherTypeId,
+			PDCL.financialYearId,
+			PDCL.status,
+			tbl_AccountLedger.ledgerName,
+			PDCL.type
+			
+			FROM tbl_PDCPayableMaster as PDC
+		 INNER JOIN tbl_PDCClearanceMaster as PDCL on  PDC.pdcPayableMasterId=PDCL.againstId
+			INNER JOIN
+                      tbl_AccountLedger ON PDC.ledgerId = tbl_AccountLedger.ledgerId
+					  INNER JOIN tbl_VoucherType as VT on PDCL.type=VT.voucherTypeName				
+WHERE (PDCL.date BETWEEN @fromDate and @toDate) 
+	  AND 
+         (tbl_AccountLedger.ledgerName = (CASE WHEN @ledgerName = 'All' THEN tbl_AccountLedger.ledgerName ELSE @ledgerName END))
+		 AND (VT.voucherTypeName=(CASE WHEN @voucherTypeName = 'All' THEN VT.voucherTypeName ELSE @voucherTypeName END)) 
+		AND (PDC.chequeNo  LIKE (CASE WHEN @chequeNo = '' THEN PDC.chequeNo ELSE @chequeNo + '%' END))
+		AND (PDC.bankId=CASE WHEN @bankId=0 THEN PDC.bankId ELSE @bankId END)
+		AND (PDCL.status=CASE WHEN @status='All' THEN PDCL.status ELSE @status END)
+
+end
+
+else if exists (select voucherTypeName=@voucherTypeName from tbl_Vouchertype 
+WHERE typeOfVoucher='PDC Receivable' and voucherTypeName=@voucherTypeName)
+begin
+SELECT      PDCR.pdcReceivableMasterId,
+			CONVERT(DECIMAL(18,2),PDCR.amount) As amount,
+			PDCL.PDCClearanceMasterId,	
+			PDCL.againstId as againstId,
+			PDCL.invoiceNo as voucherNo,
+			PDCL.suffixPrefixId,
+			CONVERT(VARCHAR(MAX),PDCL.date,106) as date, 
+			PDCL.narration,
+			PDCL.userId,
+			PDCL.voucherTypeId,
+			PDCL.financialYearId,
+			PDCL.status,
+			tbl_AccountLedger.ledgerName,
+			PDCL.type	
+			FROM tbl_PDCReceivableMaster   as PDCR
+			INNER JOIN  tbl_PDCClearanceMaster as PDCL on PDCR.pdcReceivableMasterId=PDCL.againstId
+			INNER JOIN
+                      tbl_AccountLedger ON PDCR.ledgerId = tbl_AccountLedger.ledgerId
+					  INNER JOIN tbl_VoucherType as VT on PDCL.type=VT.voucherTypeName
+					
+WHERE (PDCL.date BETWEEN @fromDate and @toDate) 
+	  AND 
+         (tbl_AccountLedger.ledgerName = (CASE WHEN @ledgerName = 'All' THEN tbl_AccountLedger.ledgerName ELSE @ledgerName END))
+		 AND (VT.voucherTypeName=(CASE WHEN @voucherTypeName = 'All' THEN VT.voucherTypeName ELSE @voucherTypeName END)) 
+		 AND (PDCR.chequeNo  LIKE (CASE WHEN @chequeNo = '' THEN PDCR.chequeNo ELSE @chequeNo + '%' END))
+		AND (PDCR.bankId=CASE WHEN @bankId=0 THEN PDCR.bankId ELSE @bankId END)
+		AND (PDCL.status=CASE WHEN @status='All' THEN PDCL.status ELSE @status END)
+
+end
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCClearanceReportPrinting
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCClearanceReportPrinting]
+	
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to print  PDCClearance report >
+
+@companyId NUMERIC(18, 0),	
+@voucherNo varchar(MAX),
+@fromDate datetime,
+@toDate datetime,
+@ledgerName VARCHAR(MAX),
+@voucherTypeName VARCHAR(MAX)
+AS
+	
+SELECT     companyName, address, phone, logo,emailId
+FROM         tbl_Company
+WHERE     (companyId = @companyId)
+SELECT 
+			row_number() OVER(ORDER BY tbl_PDCClearanceMaster.date) AS [Sl No],
+			tbl_PDCClearanceMaster.PDCClearanceMasterId,
+			tbl_PDCClearanceMaster.invoiceNo as voucherNo,
+			tbl_PDCClearanceMaster.againstId as againstId,
+			CONVERT(VARCHAR(MAX),tbl_PDCClearanceMaster.date,106) as date, 
+			tbl_PDCClearanceMaster.narration,
+			tbl_PDCClearanceMaster.userId,
+			tbl_PDCClearanceMaster.voucherTypeId,
+			tbl_PDCClearanceMaster.type AS VoucherType,
+			(case  VT.typeOfVoucher
+			when'PDC Payable'
+			then
+			tbl_PDCPayableMaster.amount 
+			when 'PDC Receivable'
+			then
+			tbl_PDCReceivableMaster.amount
+			end) as amount,
+			tbl_PDCClearanceMaster.status,
+			tbl_AccountLedger.ledgerName AS AccountLedger
+			FROM tbl_PDCClearanceMaster
+			Left outer join
+           tbl_PDCPayableMaster ON tbl_PDCClearanceMaster.againstId = tbl_PDCPayableMaster.pdcPayableMasterId
+		   Left outer join
+           tbl_PDCReceivableMaster ON tbl_PDCClearanceMaster.againstId = tbl_PDCReceivableMaster.pdcReceivableMasterId
+		INNER JOIN tbl_VoucherType as VT on tbl_PDCClearanceMaster.type=VT.voucherTypeName
+		INNER JOIN tbl_AccountLedger ON tbl_PDCClearanceMaster.ledgerId = tbl_AccountLedger.ledgerId
+		
+
+WHERE (tbl_PDCClearanceMaster.date BETWEEN @fromDate and @toDate) 
+AND 
+          (tbl_PDCClearanceMaster.invoiceNo  LIKE (CASE WHEN @voucherNo = '' THEN tbl_PDCClearanceMaster.invoiceNo ELSE @voucherNo + '%' END)) 
+		  AND 
+         (tbl_AccountLedger.ledgerName = (CASE WHEN @ledgerName = 'All' THEN tbl_AccountLedger.ledgerName ELSE @ledgerName END))
+		 AND (tbl_PDCClearanceMaster.type=(CASE WHEN @voucherTypeName='All' THEN tbl_PDCClearanceMaster.type ELSE @voucherTypeName END))
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCClearanceReportSearch
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCClearanceReportSearch]
+
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to search in PDCClearance report >
+
+@voucherNo varchar(MAX),
+@fromDate datetime,
+@toDate datetime,
+@ledgerName VARCHAR(MAX),
+@voucherTypeName VARCHAR(MAX)
+AS
+
+SELECT 
+			tbl_PDCClearanceMaster.PDCClearanceMasterId,
+			tbl_PDCClearanceMaster.invoiceNo as voucherNo,
+			tbl_PDCClearanceMaster.againstId as againstId,
+			CONVERT(VARCHAR(MAX),tbl_PDCClearanceMaster.date,106) as date, 
+			tbl_PDCClearanceMaster.narration,
+			tbl_PDCClearanceMaster.userId,
+			tbl_PDCClearanceMaster.voucherTypeId,
+			tbl_PDCClearanceMaster.type,
+			(case  VT.typeOfVoucher
+			when'PDC Payable'
+			then
+			 CONVERT(DECIMAL(18,2),tbl_PDCPayableMaster.amount) 
+			when 'PDC Receivable'
+			then
+			CONVERT(DECIMAL(18,2),tbl_PDCReceivableMaster.amount) 
+			end) as amount,
+			tbl_PDCClearanceMaster.status,
+			tbl_AccountLedger.ledgerName
+			FROM tbl_PDCClearanceMaster
+			Left outer join
+           tbl_PDCPayableMaster ON tbl_PDCClearanceMaster.againstId = tbl_PDCPayableMaster.pdcPayableMasterId
+		   Left outer join
+           tbl_PDCReceivableMaster ON tbl_PDCClearanceMaster.againstId = tbl_PDCReceivableMaster.pdcReceivableMasterId
+		INNER JOIN tbl_VoucherType as VT on tbl_PDCClearanceMaster.type=VT.voucherTypeName
+		INNER JOIN tbl_AccountLedger ON tbl_PDCClearanceMaster.ledgerId = tbl_AccountLedger.ledgerId
+WHERE (tbl_PDCClearanceMaster.date BETWEEN @fromDate and @toDate) 
+AND 
+          (tbl_PDCClearanceMaster.invoiceNo  LIKE (CASE WHEN @voucherNo = '' THEN tbl_PDCClearanceMaster.invoiceNo ELSE @voucherNo + '%' END)) 
+		  AND 
+         (tbl_AccountLedger.ledgerName = (CASE WHEN @ledgerName = 'All' THEN tbl_AccountLedger.ledgerName ELSE @ledgerName END))
+		 AND (tbl_PDCClearanceMaster.type=(CASE WHEN @voucherTypeName='All' THEN tbl_PDCClearanceMaster.type ELSE @voucherTypeName END))
+GO
+
+------------------------------------------------------------------------------------------
+dbo.PDCClearanceVoucherPrinting
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[PDCClearanceVoucherPrinting]
+
+  
+-- Create date:<01-July-2013>
+-- Description: <Stored procedure to print in PDCClearance voucher >
+
+@companyId NUMERIC(18, 0),
+@pdcClearanceId NUMERIC(18,0)
+AS
+DECLARE @VarAgainstId INT
+DECLARE @VarVoucherType VARCHAR(45)
+
+SELECT   companyName, address, phone, logo,emailId
+FROM tbl_Company
+WHERE     (companyId = @companyId)
+SELECT      
+			
+           tbl_PDCClearanceMaster.invoiceNo as VoucherNo, 
+		   CONVERT(VARCHAR(20),tbl_PDCClearanceMaster.date,106)AS date,
+			tbl_PDCClearanceMaster.type,
+			tbl_PDCClearanceMaster.againstId,
+			tbl_PDCClearanceMaster.narration,
+			tbl_PDCClearanceMaster.status
+INTO #Temp			
+FROM tbl_PDCClearanceMaster 
+INNER JOIN tbl_AccountLedger ON tbl_PDCClearanceMaster.ledgerId = tbl_AccountLedger.ledgerId
+
+WHERE     (tbl_PDCClearanceMaster.PDCClearanceMasterId= @pdcClearanceId)
+SELECT * FROM #Temp;
+SET @VarVoucherType= (SELECT type FROM  #Temp);
+SET @VarAgainstId= (SELECT againstId FROM  #Temp)
+
+if exists (select pdcPayableMasterId from tbl_PDCPayableMaster 
+left join tbl_VoucherType as VT on tbl_PDCPayableMaster.VoucherTypeId=VT.VoucherTypeId  
+WHERE VT.typeOfVoucher='PDC Payable' and 
+voucherTypeName=@VarVoucherType and pdcPayableMasterId=@VarAgainstId)
+begin
+
+select DISTINCT
+			tbl_AccountLedger.ledgerName as AccountLedger,
+			convert(decimal(18,2),amount,2) as amount,
+			PDC.narration as narration,
+			CONVERT(VARCHAR(MAX),PDC.chequeDate,106) as checkDate,
+			PDC.chequeNo as chequeNo,
+			(select ledgerName from tbl_AccountLedger where tbl_AccountLedger.ledgerId=PDC.bankId)  as Bank 
+			from tbl_PDCPayableMaster as PDC
+inner join tbl_AccountLedger as tbl_AccountLedger on PDC.ledgerId=tbl_AccountLedger.ledgerId
+left join tbl_VoucherType as VT on PDC.VoucherTypeId=VT.VoucherTypeId  
+left outer join tbl_PDCClearanceMaster as PDCCL on PDC.pdcPayableMasterId=PDCCL.againstId
+WHERE VT.typeOfVoucher='PDC Payable' and 
+voucherTypeName=@VarVoucherType and pdcPayableMasterId=@VarAgainstId
+
+end
+if exists (select pdcReceivableMasterId from tbl_PDCReceivableMaster 
+left join tbl_VoucherType as VT on tbl_PDCReceivableMaster.VoucherTypeId=VT.VoucherTypeId  
+WHERE VT.typeOfVoucher='PDC Receivable' and 
+voucherTypeName=@VarVoucherType and pdcReceivableMasterId=@VarAgainstId)
+begin
+ 
+select DISTINCT 
+			tbl_AccountLedger.ledgerName as AccountLedger,
+			convert(decimal(18,2),amount,2) as amount,
+			PDCR.narration as narration,
+			CONVERT(VARCHAR(MAX),PDCR.chequeDate,106) as checkDate,
+			PDCR.chequeNo as chequeNo,
+			(select ledgerName from tbl_AccountLedger where tbl_AccountLedger.ledgerId=PDCR.bankId)  as Bank 
+			from tbl_PDCReceivableMaster as PDCR
+
+inner join tbl_AccountLedger as tbl_AccountLedger on PDCR.ledgerId=tbl_AccountLedger.ledgerId
+Left outer join tbl_PDCClearanceMaster as PDCCL on PDCR.pdcReceivableMasterId=PDCCL.againstId
+left join tbl_VoucherType as VT on PDCR.VoucherTypeId=VT.VoucherTypeId  
+WHERE VT.typeOfVoucher='PDC Receivable' and 
+voucherTypeName=@VarVoucherType and pdcReceivableMasterId=@VarAgainstId
+
+end
+GO
+
+------------------------------------------------------------------------------------------
+dbo.SuffixPrefixSettingsDeleting
+------------------------------------------------------------------------------------------
+
+
+
+
+CREATE PROCEDURE [dbo].[SuffixPrefixSettingsDeleting]
+
+	
+ @suffixprefixId numeric(18,0) 
+
+AS
+
+
+
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_SalaryVoucherMaster WHERE suffixprefixId= @suffixprefixId) 
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_DailySalaryVoucherMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_AdvancePayment WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_ContraMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_PaymentMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_ReceiptMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_JournalMaster WHERE suffixprefixId= @suffixprefixId) 
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_ServiceMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_PDCPayableMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_PDCReceivableMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_PDCClearanceMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_CreditNoteMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_DebitNoteMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_PurchaseMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_SalesMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_SalesMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_SalesReturnMaster WHERE suffixprefixId= @suffixprefixId)
+
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_DeliveryNoteMaster WHERE suffixprefixId= @suffixprefixId)
+
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_SalesQuotationMaster WHERE suffixprefixId= @suffixprefixId)
+
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_PurchaseOrderMaster WHERE suffixprefixId= @suffixprefixId)
+
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_StockJournalMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_PhysicalStockMaster WHERE suffixprefixId= @suffixprefixId)
+
+
+
+
+
+BEGIN
+
+  DELETE FROM tbl_SuffixPrefix WHERE suffixprefixId= @suffixprefixId
+
+END
+GO
+
+------------------------------------------------------------------------------------------
+dbo.SuffixPrefixSettingsEdit
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[SuffixPrefixSettingsEdit]
+
+  
+-- Create date:<06-May-2013>
+-- Description: <Stored procedure  for SuffixPrefixSettingsEdit>
+	
+ @suffixprefixId numeric(18,0) , 
+
+ @voucherTypeId numeric(18,0) ,
+ @fromDate datetime ,
+ @toDate datetime ,
+ @startIndex numeric(18,0) ,
+ @prefix varchar(MAX) ,
+ @suffix varchar(MAX) ,
+ @widthOfNumericalPart int ,
+ @prefillWithZero bit ,
+ @narration varchar(MAX) 
+
+AS
+
+
+
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_SalaryVoucherMaster WHERE suffixprefixId= @suffixprefixId) 
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_DailySalaryVoucherMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_AdvancePayment WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_ContraMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_PaymentMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_ReceiptMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_JournalMaster WHERE suffixprefixId= @suffixprefixId) 
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_ServiceMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_PDCPayableMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_PDCReceivableMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_PDCClearanceMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_CreditNoteMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_DebitNoteMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_PurchaseMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_SalesMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_SalesMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_SalesQuotationMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_PurchaseOrderMaster WHERE suffixprefixId= @suffixprefixId)
+IF NOT EXISTS (SELECT suffixprefixId FROM tbl_StockJournalMaster WHERE suffixprefixId= @suffixprefixId)
+
+BEGIN
+
+   UPDATE    tbl_SuffixPrefix
+            SET voucherTypeId = @voucherTypeId,
+			fromDate = @fromDate,
+			toDate = @toDate,
+			startIndex = @startIndex,
+			prefix = @prefix,
+			suffix = @suffix,
+			widthOfNumericalPart = @widthOfNumericalPart,
+			prefillWithZero = @prefillWithZero,
+			narration = @narration
+			
+            WHERE suffixprefixId= @suffixprefixId
+END
+GO
+
+------------------------------------------------------------------------------------------
+dbo.SupplierCheckreferenceAndDelete
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[SupplierCheckreferenceAndDelete]
+  
+-- Create date:<25-April-2013>
+-- Description: <Stored procedure to Supplier Check reference And Delete > 
+
+ @ledgerId NUMERIC(18,0)
+
+   AS
+	
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_AdvancePayment WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_SalaryVoucherMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ServiceMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_DailySalaryVoucherMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_JournalDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ReceiptDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ReceiptMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ContraMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ContraDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PaymentMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_CreditNoteDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PDCReceivableMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PDCPayableMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_DebitNoteDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PurchaseMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_AdditionalCost WHERE ledgerId=@ledgerId) 
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_SalesQuotationMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PurchaseOrderMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PaymentMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PDCClearanceMaster WHERE ledgerId=@ledgerId)
+  BEGIN
+  DELETE FROM tbl_AccountLedger WHERE ledgerId=@ledgerId
+  END
+GO
+
+------------------------------------------------------------------------------------------
+dbo.TaxReferenceDelete
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[TaxReferenceDelete]
+
+  
+-- Create date:<06-May-2013>
+-- Description: <Stored procedure to delete tax refernce>
+
+ @taxId numeric(18,0),
+ @ledgerId numeric(18,0)
+AS
+
+IF NOT EXISTS (SELECT ledgerId FROM tbl_AdvancePayment WHERE ledgerId=@ledgerId)
+   IF NOT EXISTS (SELECT ledgerId FROM tbl_SalaryVoucherMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ServiceMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_DailySalaryVoucherMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_JournalDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ReceiptDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ReceiptMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_LedgerPosting WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ContraMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_ContraDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PaymentMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_CreditNoteDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PDCReceivableMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PDCPayableMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_DebitNoteDetails WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PartyBalance WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PurchaseMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_AdditionalCost WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_SalesReturnMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_RejectionOutMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_RejectionInMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_DeliveryNoteMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_SalesOrderMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_SalesQuotationMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PurchaseReturnMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PurchaseOrderMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_MaterialReceiptMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PaymentMaster WHERE ledgerId=@ledgerId)
+  IF NOT EXISTS (SELECT ledgerId FROM tbl_PDCClearanceMaster WHERE ledgerId=@ledgerId)
+
+IF NOT EXISTS (SELECT taxId FROM tbl_PurchaseDetails WHERE taxId=@taxId)
+
+IF NOT EXISTS (SELECT taxId FROM tbl_SalesDetails WHERE taxId=@taxId)
+
+IF NOT EXISTS (SELECT taxId FROM tbl_PurchaseBillTax WHERE taxId=@taxId)
+
+IF NOT EXISTS (SELECT taxId FROM tbl_SalesBillTax WHERE taxId=@taxId)
+
+IF NOT EXISTS (SELECT taxId FROM tbl_PurchaseReturnDetails WHERE taxId=@taxId)
+
+IF NOT EXISTS (SELECT taxId FROM tbl_SalesReturnDetails WHERE taxId=@taxId)
+
+IF NOT EXISTS (SELECT taxId FROM tbl_PurchaseReturnDetails WHERE taxId=@taxId)
+
+IF NOT EXISTS (SELECT taxId FROM tbl_SalesReturnBillTax WHERE taxId=@taxId)
+
+BEGIN
+
+DELETE FROM tbl_Tax WHERE taxId= @taxId
+
+END
+GO
+
+------------------------------------------------------------------------------------------
+dbo.trial
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[trial]
+
+  
+-- Create date:<12-July-2013>
+-- Description: <Stored procedure for trail>
+
+@voucherTypeId numeric(18, 0),
+@voucherNo varchar(MAX)
+AS
+SELECT tbl_PDCPayableMaster.pdcPayableMasterId
+FROM tbl_PDCPayableMaster
+ WHERE voucherTypeId=@voucherTypeId 
+AND voucherNo=@voucherNo
+GO
+
+------------------------------------------------------------------------------------------
+dbo.UserCreationReferenceDelete
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[UserCreationReferenceDelete]
+
+  
+-- Create date:<28-April-2013>
+-- Description: <Stored procedure to Delete UserCreationReference>
+
+@userId numeric(18,0)
+AS
+
+IF NOT EXISTS(SELECT userId FROM tbl_PDCReceivableMaster  WHERE userId=@userId)
+IF NOT EXISTS(SELECT userId FROM tbl_PDCClearanceMaster WHERE userId=@userId)
+IF NOT EXISTS(SELECT userId FROM tbl_DebitNoteMaster    WHERE userId=@userId)
+IF NOT EXISTS(SELECT userId FROM tbl_PurchaseMaster   WHERE userId=@userId)
+IF NOT EXISTS(SELECT userId FROM tbl_ContraMaster  WHERE userId=@userId)
+IF NOT EXISTS(SELECT userId FROM tbl_JournalMaster   WHERE userId=@userId)
+IF NOT EXISTS(SELECT userId FROM tbl_SalesMaster   WHERE userId=@userId)
+IF NOT EXISTS(SELECT userId FROM tbl_SalesReturnMaster  WHERE userId=@userId)
+IF NOT EXISTS(SELECT userId FROM tbl_ReceiptMaster   WHERE userId=@userId)
+IF NOT EXISTS(SELECT userId FROM tbl_DeliveryNoteMaster   WHERE userId=@userId)
+IF NOT EXISTS(SELECT userId FROM tbl_PaymentMaster   WHERE userId=@userId)
+IF NOT EXISTS(SELECT userId FROM tbl_PurchaseOrderMaster   WHERE userId=@userId)
+IF NOT EXISTS(SELECT userId FROM tbl_ServiceMaster  WHERE userId=@userId)
+IF NOT EXISTS(SELECT userId FROM tbl_CreditNoteMaster   WHERE userId=@userId)
+IF NOT EXISTS(SELECT userId FROM tbl_PDCPayableMaster    WHERE userId=@userId)
+BEGIN
+DELETE FROM tbl_User WHERE userId=@userId
+END
+GO
+
+------------------------------------------------------------------------------------------
+dbo.voucherSearch
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[voucherSearch]
+  
+-- Create date:<07-Aug-2013>
+-- Description: <Stored procedure  for Voucher Search>
+    @voucherType decimal,
+	@fromDate datetime,
+	@toDate datetime,
+    @ledgerId decimal,
+    @employeeId decimal,
+ 	@invoiceNo varchar(50)
+AS
+Declare @TypeOfVoucher Varchar(max),@pIdName Varchar(max),@dtlsTbl varchar(max),@str varchar(max)
+SET @TypeOfVoucher=(select typeOfVoucher from tbl_voucherType where voucherTypeId=@voucherType)
+set @str=''
+DECLARE @tableName varchar(max)
+IF(@voucherType<>-1)
+BEGIN
+
+SET @tableName= CASE @TypeOfVoucher WHEN 'Contra Voucher' THEN 'tbl_ContraMaster'
+WHEN'Payment Voucher'THEN 'tbl_PaymentMaster' 
+WHEN 'Receipt Voucher'THEN 'tbl_ReceiptMaster'
+WHEN 'Journal Voucher'THEN 'tbl_JournalMaster'
+WHEN 'PDC Payable'THEN 'tbl_PDCPayableMaster'
+WHEN 'PDC Receivable'THEN 'tbl_PDCReceivableMaster'
+WHEN 'PDC Clearance'THEN 'tbl_PDCClearanceMaster'
+WHEN 'Purchase Order'THEN 'tbl_PurchaseOrderMaster'
+WHEN 'Material Receipt'THEN 'tbl_MaterialReceiptMaster'
+WHEN 'Rejection Out'THEN 'tbl_RejectionOutMaster'
+WHEN 'Purchase Invoice'	THEN 'tbl_PurchaseMaster'
+WHEN 'Purchase Return'THEN 'tbl_PurchaseReturnMaster'
+WHEN 'Sales Quotation'THEN 'tbl_SalesQuotationMaster'
+WHEN 'Sales Order'THEN 'tbl_SalesOrderMaster'
+WHEN 'Delivery Note'THEN 'tbl_DeliveryNoteMaster'
+WHEN 'Rejection In'THEN 'tbl_RejectionInMaster'
+WHEN 'Sales Invoice'THEN 'tbl_SalesMaster'
+WHEN 'Sales Return'THEN 'tbl_SalesReturnMaster'
+WHEN 'Physical Stock'THEN 'tbl_PhysicalStockMaster'
+WHEN 'Stock Journal' THEN 'tbl_StockJournalMaster' 
+WHEN 'Service Voucher' THEN 'tbl_ServiceMaster'  
+WHEN 'Advance Payment' THEN 'tbl_AdvancePayment' 
+WHEN 'Monthly Salary Voucher' THEN 'tbl_MonthlySalary'
+WHEN 'Daily Salary Voucher' THEN 'tbl_DailySalaryVoucherMaster' 
+WHEN 'Credit Note' THEN 'tbl_CreditNoteMaster'  
+WHEN 'Debit Note' THEN 'tbl_DebitNoteMaster'  
+END
+SELECT @pIdName=COLUMN_NAME from information_schema.KEY_COLUMN_USAGE  WHERE TABLE_NAME=@tableName
+print @tableName
+
+ IF(@tableName='tbl_PurchaseOrderMaster' OR @tableName='tbl_MaterialReceiptMaster' OR @tableName='tbl_RejectionOutMaster'  OR @tableName='tbl_PurchaseReturnMaster' OR @tableName='tbl_PurchaseMaster')
+BEGIN
+EXECUTE( 'SELECT 
+    A.'+@pIdName+' AS Id,
+
+	voucherTypeName AS [Voucher Type],
+     A.voucherNo AS [Voucher No], 
+	 A.invoiceNo AS [Invoice No], 
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), '+''''+' '+''', '+''''+'-'+''') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	convert(decimal(18,2),totalAmount)  AS [Amount]
+
+	FROM '+@tableName+' AS A 
+    left outer  JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	left outer join tbl_VoucherType as C on A.voucherTypeId=C.voucherTypeId
+	WHERE
+	  A.date BETWEEN '+''''+@fromDate+''' AND '+''''+@toDate+''' 
+      AND  A.ledgerId=CASE WHEN '+@ledgerId+' =-1 THEN A.ledgerId ELSE '+@ledgerId+' END 
+	
+	 AND A.voucherTypeId=CASE WHEN '+@voucherType+' =-1 THEN A.voucherTypeId   ELSE '+@voucherType+' END
+	 AND  A.invoiceNo = CASE WHEN '+''''+@invoiceNo+'''='+''''+''+''' THEN  A.invoiceNo  ELSE  '+''''+@invoiceNo+''' END 
+	  ORDER BY A.date DESC
+	')
+ END
+
+ELSE IF(@tableName='tbl_SalesOrderMaster' OR @tableName='tbl_DeliveryNoteMaster' OR @tableName='tbl_RejectionInMaster'  OR @tableName='tbl_SalesReturnMaster' OR @tableName = 'tbl_ServiceMaster' OR @tableName='tbl_SalesMaster')
+BEGIN
+EXECUTE(
+     'SELECT 
+    A.'+@pIdName+' AS Id,
+	voucherTypeName AS [Voucher Type],
+   A.voucherNo AS [Voucher No], 
+	 A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), '+''''+' '+''', '+''''+'-'+''') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	convert(decimal(18,2),A.totalAmount)  AS [Amount]
+	FROM '+@tableName+' AS A 
+    left outer  JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	left outer join tbl_VoucherType as C on A.voucherTypeId=C.voucherTypeId
+	WHERE
+	  A.date BETWEEN '+''''+@fromDate+''' AND '+''''+@toDate+''' 
+	  AND  A.ledgerId=CASE WHEN '+@ledgerId+' =-1 THEN A.ledgerId ELSE '+@ledgerId+' END 
+	 AND A.voucherTypeId=CASE WHEN '+@voucherType+' =-1 THEN A.voucherTypeId   ELSE '+@voucherType+'  END
+	 AND  A.invoiceNo = CASE WHEN '+''''+@invoiceNo+'''='+''''+''+''' THEN  A.invoiceNo  ELSE  '+''''+@invoiceNo+''' END 
+	 AND A.employeeId=CASE WHEN '+@employeeId+' =-1 THEN   A.employeeId  ELSE  '+@employeeId +'  END 
+     ORDER BY A.date DESC' 
+    )
+END	
+
+ELSE IF( @tableName='tbl_PhysicalStockMaster' )
+BEGIN
+EXECUTE('SELECT 
+	A.'+@pIdName+' AS Id,
+    voucherTypeName AS [Voucher Type],
+	 A.voucherNo AS [Voucher No], 
+	 A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), '+''''+' '+''', '+''''+'-'+''') AS [Date],
+	0 AS [Cash/Party],	
+	ROUND(CAST(A.totalAmount AS DECIMAL(24,2)) ,3) AS [Amount]
+	
+	FROM '+@tableName+' AS A 
+	left outer join tbl_VoucherType as C on A.voucherTypeId=C.voucherTypeId
+	
+	WHERE
+	 A.date BETWEEN '+''''+@fromDate+''' AND '+''''+@toDate+''' 
+	 AND A.voucherTypeId=CASE WHEN '+@voucherType+' =-1 THEN A.voucherTypeId   ELSE '+@voucherType+'  END	
+
+	  AND  A.invoiceNo = CASE WHEN '+''''+@invoiceNo+'''='+''''+''+''' THEN  A.invoiceNo  ELSE  '+''''+@invoiceNo+''' END 
+	 ORDER BY A.date DESC
+	')
+END
+ELSE IF(@tableName='tbl_ContraMaster' OR  @tableName='tbl_PaymentMaster' OR @tableName='tbl_ReceiptMaster')
+BEGIN
+SET @dtlsTbl= CASE  WHEN @tableName='tbl_ContraMaster' THEN 'tbl_ContraDetails'
+WHEN @tableName='tbl_PaymentMaster' THEN 'tbl_PaymentDetails'
+WHEN @tableName='tbl_ReceiptMaster' THEN 'tbl_ReceiptDetails'
+ELSE  @tableName+'Details' END
+
+	EXECUTE('SELECT 
+	A.'+@pIdName+' AS Id,
+    voucherTypeName AS [Voucher Type],
+	 A.voucherNo AS [Voucher No], 
+	 A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), '+''''+' '+''', '+''''+'-'+''') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	ROUND(CAST(SUM(C.amount) AS DECIMAL(24,2)) ,3)AS [Amount]
+	
+	FROM '+@tableName+' AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	INNER JOIN '+@dtlsTbl+' AS C ON A.'+@pIdName+' = C.'+@pIdName+'
+	where
+	 A.date BETWEEN '+''''+@fromDate+''' AND '+''''+@toDate+''' 
+	 AND (  A.ledgerId=CASE WHEN '+@ledgerId+' =-1 THEN A.ledgerId ELSE '+@ledgerId+' END 
+	 OR  C.ledgerId=CASE WHEN '+@ledgerId+' =-1 THEN  C.ledgerId  ELSE  '+@ledgerId +'  END
+	 )
+ AND  A.invoiceNo = CASE WHEN '+''''+@invoiceNo+'''='+''''+''+''' THEN  A.invoiceNo  ELSE  '+''''+@invoiceNo+''' END 
+	 
+	 	
+	   GROUP BY A.'+@pIdName+', A.voucherNo,A.date,B.ledgerName,voucherTypeName,A.invoiceNo
+	  ORDER BY A.date DESC'	
+	)
+END
+ IF (@tableName='tbl_SalesQuotationMaster')
+begin
+SELECT 
+     A.quotationMasterId AS Id,
+   voucherTypeName AS [Voucher Type],
+    A.voucherNo AS [Voucher No], 
+	 A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ','-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	convert(decimal(18,2),totalAmount)  AS [Amount]
+	FROM tbl_SalesQuotationMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	left outer join tbl_VoucherType as C on A.voucherTypeId=C.voucherTypeId
+	WHERE
+	A.date BETWEEN @fromDate AND @toDate 
+    AND  A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END 
+	AND A.employeeId=CASE WHEN @employeeId =-1 THEN A.employeeId  ELSE  @employeeId END 
+	AND A.voucherTypeId=CASE WHEN @voucherType =-1 THEN A.voucherTypeId   ELSE @voucherType END
+	AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	ORDER BY A.date DESC
+ END
+ELSE IF(@tableName='tbl_JournalMaster' )
+BEGIN
+SELECT * FROM(
+SELECT DISTINCT
+	A.JournalMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.voucherNo AS [Voucher No], 
+	 A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],	
+	'' AS [Cash/Party] ,	
+	convert(decimal(18,2),totalAmount)  AS [Amount]
+	FROM tbl_JournalMaster AS A 
+	INNER JOIN tbl_JournalDetails AS C ON C.JournalMasterId=A.JournalMasterId
+	INNER JOIN tbl_AccountLedger AS B ON C.ledgerId=B.ledgerId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId 
+	WHERE
+	 A.date BETWEEN @fromDate AND @toDate 
+	  AND A.voucherTypeId=CASE WHEN @voucherType =-1 THEN A.voucherTypeId   ELSE @voucherType END
+	  AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	  GROUP BY A.JournalMasterId,A.voucherNo,A.date,V.voucherTypeName,A.invoiceNo,A.totalAmount)AS TEMP ORDER BY  CAST(Date AS DATETIME) DESC
+END
+
+ELSE IF(@tableName='tbl_CreditNoteMaster' )
+BEGIN
+SELECT * FROM(
+
+SELECT DISTINCT
+	A.CreditNoteMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.voucherNo AS [Voucher No], 
+	 A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],	
+	'' AS [Cash/Party],
+	convert(decimal(18,2),totalAmount)  AS [Amount]
+	FROM tbl_CreditNoteMaster AS A 
+	INNER JOIN tbl_CreditNoteDetails AS C ON C.CreditNoteMasterId=A.CreditNoteMasterId
+	INNER JOIN tbl_AccountLedger AS B ON C.ledgerId=B.ledgerId 
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId 
+	WHERE
+	 A.date BETWEEN @fromDate AND @toDate 
+	  AND @ledgerId=-1
+	  AND A.voucherTypeId=CASE WHEN @voucherType =-1 THEN A.voucherTypeId   ELSE @voucherType END
+	    AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	   GROUP BY A.CreditNoteMasterId,A.voucherNo,A.date,B.ledgerName,A.totalAmount,V.voucherTypeName, A.invoiceNo)AS TEMP ORDER BY  CAST(Date AS DATETIME) DESC
+END
+ELSE IF(@tableName='tbl_DebitNoteMaster' )
+BEGIN
+SELECT * FROM(
+
+SELECT DISTINCT
+	A.debitNoteMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.voucherNo AS [Voucher No], 
+	A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],	
+	'' AS [Cash/Party],
+	convert(decimal(18,2),totalAmount)  AS [Amount]
+	FROM tbl_DebitNoteMaster AS A 
+	INNER JOIN tbl_DebitNoteDetails AS C ON C.debitNoteMasterId=A.debitNoteMasterId
+	INNER JOIN tbl_AccountLedger AS B ON C.ledgerId=B.ledgerId 
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId 
+	 
+	WHERE
+	 A.date BETWEEN @fromDate AND @toDate 
+	   AND @ledgerId=-1
+	  AND A.voucherTypeId=CASE WHEN @voucherType =-1 THEN A.voucherTypeId   ELSE @voucherType END
+	    AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	   GROUP BY A.debitNoteMasterId,A.voucherNo,A.date,B.ledgerName,A.totalAmount,V.voucherTypeName,A.invoiceNo)AS TEMP ORDER BY  CAST(Date AS DATETIME) DESC
+END
+
+ELSE IF(@tableName='tbl_AdvancePayment' )
+BEGIN
+SELECT * FROM(
+
+SELECT DISTINCT
+	A.advancePaymentId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.voucherNo AS [Voucher No], 
+	A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party],
+	convert(decimal(18,2),amount)  AS [Amount]
+	FROM tbl_AdvancePayment AS A 
+	INNER JOIN tbl_AccountLedger AS B ON B.ledgerId=A.ledgerId 
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId 
+	WHERE
+	 A.date BETWEEN @fromDate AND @toDate 
+	 AND B.ledgerId=CASE WHEN @ledgerId =-1 THEN  B.ledgerId   ELSE @ledgerId END
+	 AND A.voucherTypeId=CASE WHEN @voucherType =-1 THEN A.voucherTypeId   ELSE @voucherType END
+	 AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	 GROUP BY A.advancePaymentId,A.voucherNo,A.invoiceNo,A.date,B.ledgerName,A.amount,V.voucherTypeName)AS TEMP ORDER BY  CAST(Date AS DATETIME) DESC
+END
+
+ELSE IF(@tableName='tbl_DailySalaryVoucherMaster' )
+BEGIN
+SELECT * FROM(
+
+SELECT DISTINCT
+	A.dailySalaryVoucherMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.voucherNo AS [Voucher No], 
+	A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party],
+	convert(decimal(18,2),totalAmount)  AS [Amount]
+	FROM tbl_DailySalaryVoucherMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON B.ledgerId=A.ledgerId 
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId 
+	WHERE
+	A.date BETWEEN @fromDate AND @toDate 
+	AND B.ledgerId=CASE WHEN @ledgerId =-1 THEN  B.ledgerId   ELSE @ledgerId END
+	AND A.voucherTypeId=CASE WHEN @voucherType =-1 THEN A.voucherTypeId   ELSE @voucherType END
+	AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	GROUP BY A.dailySalaryVoucherMasterId,A.voucherNo,A.invoiceNo,A.date,B.ledgerName,A.totalAmount,V.voucherTypeName)AS TEMP ORDER BY  CAST(Date AS DATETIME) DESC
+END
+ELSE IF(@tableName='tbl_PDCClearanceMaster')
+BEGIN
+	EXECUTE('SELECT 
+	A.'+@pIdName+' AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.voucherNo AS [Voucher No], 
+	A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), '+''''+' '+''', '+''''+'-'+''') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	0 AS [Amount]
+	
+	FROM '+@tableName+' AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.date BETWEEN '+''''+@fromDate+''' AND '+''''+@toDate+''' 
+	 AND  A.ledgerId=CASE WHEN '+@ledgerId+' =-1 THEN A.ledgerId ELSE '+@ledgerId+' END 
+	 AND  A.invoiceNo = CASE WHEN '+''''+@invoiceNo+'''='+''''+''+''' THEN  A.invoiceNo  ELSE  '+''''+@invoiceNo+''' END 
+	 ORDER BY A.date DESC'
+	)
+END
+
+ELSE IF(@tableName='tbl_StockJournalMaster')
+BEGIN
+SELECT 
+	A.stockJournalMasterId AS Id,
+     voucherTypeName AS [Voucher Type],
+	A.voucherNo AS [Voucher No], 
+	A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106),' ', '-') AS [Date],
+	'' AS [Cash/Party] ,
+	ROUND(CAST(SUM(C.amount) AS DECIMAL(24,2)) ,3) AS [Amount]
+	FROM tbl_StockJournalMaster AS A 
+	INNER JOIN tbl_StockJournalDetails AS C ON A.stockJournalMasterId = C.stockJournalMasterId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+     A.date  BETWEEN @fromDate AND @toDate 
+	  AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	  AND @employeeId = -1
+	  AND @ledgerId=-1
+	   GROUP BY A.stockJournalMasterId,A.voucherNo,A.invoiceNo,A.date,voucherTypeName
+END
+
+ELSE IF(@tableName='tbl_MonthlySalary' )
+BEGIN
+SELECT * FROM(
+
+SELECT distinct
+	M.salaryVoucherMasterId AS Id,
+   voucherTypeName AS [Voucher Type],
+	M.voucherNo AS [Voucher No],
+	M.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),M.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party],
+	convert(decimal(18,2),S.salary)  AS [Amount]
+	FROM tbl_MonthlySalary AS A 
+	INNER JOIN tbl_MonthlySalaryDetails AS C ON C.monthlySalaryId=A.monthlySalaryId
+	left outer join tbl_SalaryVoucherDetails As S on S.employeeId=C.employeeId
+	left outer join tbl_SalaryVoucherMaster as M on M.salaryVoucherMasterId=S.salaryVoucherMasterId
+	INNER JOIN tbl_AccountLedger AS B ON B.ledgerId=M.ledgerId  
+	left outer join tbl_VoucherType as V on V.voucherTypeId=M.voucherTypeId
+	WHERE
+	 M.date BETWEEN @fromDate AND @toDate 
+	 AND @employeeId=-1
+	 AND M.ledgerId=case when @ledgerId =-1 THEN M.ledgerId ELSE @ledgerId END 
+	   AND M.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  M.invoiceNo  ELSE  @invoiceNo +'%' END
+	   GROUP BY M.salaryVoucherMasterId,M.voucherNo,M.invoiceNo,M.date,B.ledgerName,S.salary,voucherTypeName)AS TEMP ORDER BY  CAST(Date AS DATETIME) DESC
+END
+ELSE 
+BEGIN
+	EXECUTE('SELECT 
+	A.'+@pIdName+' AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.voucherNo AS [Voucher No], 
+	A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), '+''''+' '+''', '+''''+'-'+''') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	ROUND(CAST(A.amount AS DECIMAL(24,2)) ,3) AS [Amount]
+	
+	FROM '+@tableName+' AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.date BETWEEN '+''''+@fromDate+''' AND '+''''+@toDate+''' 
+	 AND  A.ledgerId=CASE WHEN '+@ledgerId+' =-1 THEN A.ledgerId ELSE '+@ledgerId+' END 
+	 AND  A.invoiceNo = CASE WHEN '+''''+@invoiceNo+'''='+''''+''+''' THEN  A.invoiceNo  ELSE  '+''''+@invoiceNo+''' END 
+	   ORDER BY A.date DESC'
+	)
+END
+END
+
+ELSE BEGIN
+
+SELECT * FROM (
+SELECT 
+A.purchaseMasterId AS Id,
+voucherTypeName AS [Voucher Type],
+A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+    ROUND(CAST(A.totalAmount/C.rate AS DECIMAL(24,2)) ,D.noOfDecimalPlaces) AS [Amount]
+	FROM tbl_PurchaseMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	INNER JOIN tbl_ExchangeRate AS C ON A.exchangeRateId=C.exchangeRateId
+	INNER JOIN tbl_Currency AS D ON C.currencyId=D.currencyId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.date BETWEEN @fromDate AND @toDate
+	 AND  A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END 
+	  AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	  AND @employeeId = -1
+UNION
+SELECT 
+A.salesMasterId AS Id,
+voucherTypeName AS [Voucher Type],
+A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+    ROUND(CAST(A.totalAmount/C.rate AS DECIMAL(24,2)) ,D.noOfDecimalPlaces) AS [Amount]
+	FROM tbl_SalesMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	INNER JOIN tbl_ExchangeRate AS C ON A.exchangeRateId=C.exchangeRateId
+	INNER JOIN tbl_Currency AS D ON C.currencyId=D.currencyId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.date BETWEEN @fromDate AND @toDate
+	 AND  A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END 
+	 AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	 AND A.employeeId=CASE WHEN @employeeId =-1 THEN A.employeeId  ELSE @employeeId END 
+UNION
+SELECT 
+A.ServiceMasterId AS Id,
+voucherTypeName AS [Voucher Type],
+A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+    ROUND(CAST(A.totalAmount/C.rate AS DECIMAL(24,2)) ,D.noOfDecimalPlaces) AS [Amount]
+	FROM tbl_ServiceMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	INNER JOIN tbl_ExchangeRate AS C ON A.exchangeRateId=C.exchangeRateId
+	INNER JOIN tbl_Currency AS D ON C.currencyId=D.currencyId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+WHERE
+	 A.date BETWEEN @fromDate AND @toDate
+	  AND  A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END 
+	 AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	   AND A.employeeId=CASE WHEN @employeeId =-1 THEN A.employeeId  ELSE @employeeId END
+	     GROUP BY A.ServiceMasterId,A.invoiceNo,A.date,voucherTypeName,B.ledgerName,A.totalAmount,C.rate,D.noOfDecimalPlaces
+UNION
+SELECT DISTINCT
+	A.JournalMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.invoiceNo  AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	'' AS [Cash/Party] ,
+	convert(decimal(18,2),totalAmount)  AS [Amount]
+	FROM tbl_JournalMaster AS A 
+	INNER JOIN tbl_JournalDetails AS C ON C.JournalMasterId=A.JournalMasterId
+	INNER JOIN tbl_AccountLedger AS B ON C.ledgerId=B.ledgerId 
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.date BETWEEN @fromDate AND @toDate 
+	 AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	 AND @ledgerId=-1
+	 AND @employeeId = -1
+	   GROUP BY A.JournalMasterId,A.invoiceNo,A.date,voucherTypeName,A.totalAmount
+UNION
+	   SELECT 
+	A.paymentMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.invoiceNo  AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	ROUND(CAST(SUM(C.amount) AS DECIMAL(24,2)) ,3) AS [Amount]
+	FROM tbl_PaymentMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	INNER JOIN tbl_PaymentDetails AS C ON A.paymentMasterId = C.paymentMasterId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.date  BETWEEN @fromDate AND @toDate 
+	 AND 	 
+	 (A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END
+	 OR  C.ledgerId=CASE WHEN @ledgerId =-1 THEN C.ledgerId  ELSE @ledgerId END
+	 )
+	  AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	  AND @employeeId = -1
+	   GROUP BY A.paymentMasterId,A.invoiceNo,A.date,B.ledgerName,voucherTypeName
+UNION
+	   SELECT 
+	A.receiptMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.invoiceNo  AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	ROUND(CAST(SUM(C.amount) AS DECIMAL(24,2)) ,3) AS [Amount]
+	FROM tbl_ReceiptMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	INNER JOIN tbl_ReceiptDetails AS C ON A.receiptMasterId = C.receiptMasterId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.date  BETWEEN @fromDate AND @toDate 
+	 AND 	 
+	 (A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END
+	 OR  C.ledgerId=CASE WHEN @ledgerId =-1 THEN C.ledgerId  ELSE @ledgerId END
+	 )
+	  AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	  AND @employeeId = -1
+	  GROUP BY A.receiptMasterId,A.invoiceNo,A.date,B.ledgerName,voucherTypeName
+UNION
+	 SELECT 
+	A.pdcReceivableMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.invoiceNo  AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+		ROUND(CAST(A.amount AS DECIMAL(24,2)) ,3) AS [Amount]
+	FROM tbl_PDCReceivableMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	A.date  BETWEEN @fromDate AND @toDate 
+	AND  A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END 
+	  	   AND @employeeId = -1
+	  	   AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+UNION 
+	  SELECT 
+	A.pdcPayableMasterId AS Id,
+   voucherTypeName AS [Voucher Type],
+	A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+		ROUND(CAST(A.amount AS DECIMAL(24,2)) ,3) AS [Amount]
+	FROM tbl_PDCPayableMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.date  BETWEEN @fromDate AND @toDate 
+	AND  A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END
+	AND @employeeId = -1
+	AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+UNION
+	SELECT 
+	A.contraMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106),' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	ROUND(CAST(SUM(C.amount) AS DECIMAL(24,2)) ,3) AS [Amount]
+	FROM tbl_ContraMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	INNER JOIN tbl_ContraDetails AS C ON A.contraMasterId = C.contraMasterId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+     A.date  BETWEEN @fromDate AND @toDate 
+	 AND( A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END
+	 OR  C.ledgerId=CASE WHEN @ledgerId =-1 THEN C.ledgerId  ELSE @ledgerId END
+	 )
+	  AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	  AND @employeeId = -1
+	   GROUP BY A.contraMasterId,A.invoiceNo,A.date,B.ledgerName,voucherTypeName
+UNION
+    SELECT 
+	A.stockJournalMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106),' ', '-') AS [Date],
+	'' AS [Cash/Party] ,
+	ROUND(CAST(SUM(C.amount) AS DECIMAL(24,2)) ,3) AS [Amount]
+	FROM tbl_StockJournalMaster AS A 
+	INNER JOIN tbl_StockJournalDetails AS C ON A.stockJournalMasterId = C.stockJournalMasterId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+     A.date  BETWEEN @fromDate AND @toDate 
+	  AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	  AND @employeeId = -1
+	  AND @ledgerId=-1
+	  GROUP BY A.stockJournalMasterId,A.invoiceNo,A.date,voucherTypeName
+	UNION
+	SELECT 
+	A.physicalStockMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106),' ', '-') AS [Date],	
+	'' AS [Cash/Party] ,
+	ROUND(CAST(A.totalAmount AS DECIMAL(24,2)) ,3) AS [Amount]
+	FROM tbl_PhysicalStockMaster AS A 
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	A.date  BETWEEN @fromDate AND @toDate 
+	  	AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+		AND @ledgerId=-1
+		AND @employeeId = -1
+		UNION
+SELECT 
+    A.purchaseOrderMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+    A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	ROUND(CAST(A.totalAmount/C.rate AS DECIMAL(24,2)) ,D.noOfDecimalPlaces) AS [Amount]
+	FROM tbl_PurchaseOrderMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	INNER JOIN tbl_ExchangeRate AS C ON A.exchangeRateId=C.exchangeRateId
+	INNER JOIN tbl_Currency AS D ON C.currencyId=D.currencyId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END
+	AND A.date BETWEEN @fromDate AND @toDate 	
+	   AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	AND @employeeId =-1 
+UNION
+	SELECT 
+     A.materialReceiptMasterId AS Id,
+     voucherTypeName AS [Voucher Type],
+    A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	ROUND(CAST(A.totalAmount/C.rate AS DECIMAL(24,2)) ,D.noOfDecimalPlaces) AS [Amount]
+	
+	FROM tbl_MaterialReceiptMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	INNER JOIN tbl_ExchangeRate AS C ON A.exchangeRateId=C.exchangeRateId
+	INNER JOIN tbl_Currency AS D ON C.currencyId=D.currencyId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+		 A.date BETWEEN @fromDate AND @toDate 
+	 AND A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END
+	 AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	AND @employeeId = -1 
+	UNION
+	SELECT 
+     A.rejectionOutMasterId AS Id,
+     voucherTypeName AS [Voucher Type],
+    A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	ROUND(CAST(A.totalAmount/C.rate AS DECIMAL(24,2)) ,D.noOfDecimalPlaces) AS [Amount]
+	FROM tbl_RejectionOutMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	INNER JOIN tbl_ExchangeRate AS C ON A.exchangeRateId=C.exchangeRateId
+	INNER JOIN tbl_Currency AS D ON C.currencyId=D.currencyId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	A.date BETWEEN @fromDate AND @toDate 	
+	 AND A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END
+	   AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	AND @employeeId = -1
+UNION
+	SELECT 
+     A.purchaseReturnMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+   A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	ROUND(CAST(A.totalAmount/C.rate AS DECIMAL(24,2)) ,D.noOfDecimalPlaces) AS [Amount]
+	FROM tbl_PurchaseReturnMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	INNER JOIN tbl_ExchangeRate AS C ON A.exchangeRateId=C.exchangeRateId
+	INNER JOIN tbl_Currency AS D ON C.currencyId=D.currencyId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+     A.date BETWEEN @fromDate AND @toDate 
+		 AND A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END	
+	    AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	AND @employeeId = -1 
+UNION
+SELECT 
+     A.salesOrderMasterId AS Id,
+     voucherTypeName AS [Voucher Type],
+    A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	ROUND(CAST(A.totalAmount/C.rate AS DECIMAL(24,2)) ,D.noOfDecimalPlaces) AS [Amount]
+	FROM tbl_SalesOrderMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	INNER JOIN tbl_ExchangeRate AS C ON A.exchangeRateId=C.exchangeRateId
+	INNER JOIN tbl_Currency AS D ON C.currencyId=D.currencyId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	   A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END	
+	AND A.date BETWEEN @fromDate AND @toDate 	
+	  AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	 AND A.employeeId=CASE WHEN @employeeId =-1 THEN A.employeeId  ELSE @employeeId END  
+
+UNION
+	SELECT 
+     A.deliveryNoteMasterId AS Id,
+     voucherTypeName AS [Voucher Type],
+    A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	ROUND(CAST(A.totalAmount/C.rate AS DECIMAL(24,2)) ,D.noOfDecimalPlaces) AS [Amount]
+	FROM tbl_DeliveryNoteMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	INNER JOIN tbl_ExchangeRate AS C ON A.exchangeRateId=C.exchangeRateId
+	INNER JOIN tbl_Currency AS D ON C.currencyId=D.currencyId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	   A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END
+	AND A.date BETWEEN @fromDate AND @toDate 	
+	   AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	 AND A.employeeId=CASE WHEN @employeeId =-1 THEN A.employeeId  ELSE @employeeId END
+UNION
+	SELECT 
+     A.rejectionInMasterId AS Id,
+     voucherTypeName AS [Voucher Type],
+    A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	ROUND(CAST(A.totalAmount/C.rate AS DECIMAL(24,2)) ,D.noOfDecimalPlaces) AS [Amount]
+	FROM tbl_RejectionInMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	INNER JOIN tbl_ExchangeRate AS C ON A.exchangeRateId=C.exchangeRateId
+	INNER JOIN tbl_Currency AS D ON C.currencyId=D.currencyId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END
+	AND A.date BETWEEN @fromDate AND @toDate 	
+	  AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END	
+	 AND A.employeeId=CASE WHEN @employeeId =-1 THEN A.employeeId  ELSE @employeeId END 
+UNION
+   SELECT 
+     A.salesReturnMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+    A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	ROUND(CAST(A.totalAmount/C.rate AS DECIMAL(24,2)) ,D.noOfDecimalPlaces) AS [Amount]
+	FROM tbl_SalesReturnMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	INNER JOIN tbl_ExchangeRate AS C ON A.exchangeRateId=C.exchangeRateId
+	INNER JOIN tbl_Currency AS D ON C.currencyId=D.currencyId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END
+	AND A.date BETWEEN @fromDate AND @toDate 	
+	   AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+	 AND A.employeeId=CASE WHEN @employeeId =-1 THEN A.employeeId  ELSE @employeeId END 
+UNION
+SELECT 
+     A.quotationMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+    A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ','-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	CAST(ROUND(cast(A.totalAmount AS DECIMAL(24,2)),3) AS DECIMAL(24,2)) AS [Amount]
+	FROM tbl_SalesQuotationMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	INNER JOIN tbl_ExchangeRate AS C ON A.exchangeRateId=C.exchangeRateId
+	INNER JOIN tbl_Currency AS D ON C.currencyId=D.currencyId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.date BETWEEN @fromDate AND @toDate 
+	AND A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END
+	 AND A.employeeId=CASE WHEN @employeeId =-1 THEN A.employeeId  ELSE @employeeId END 
+	  AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+UNION
+SELECT DISTINCT
+	A.CreditNoteMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],	
+	''  AS [Cash/Party],
+	convert(decimal(18,2),totalAmount)  AS [Amount]
+	FROM tbl_CreditNoteMaster AS A 
+	INNER JOIN tbl_CreditNoteDetails AS C ON C.CreditNoteMasterId=A.CreditNoteMasterId
+	INNER JOIN tbl_AccountLedger AS B ON C.ledgerId=B.ledgerId 
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.date BETWEEN @fromDate AND @toDate 
+	    AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+		  AND @ledgerId=-1
+UNION
+SELECT distinct
+	M.salaryVoucherMasterId AS Id,
+     voucherTypeName AS [Voucher Type],
+	M.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),M.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party],
+		convert(decimal(18,2),S.salary)  AS [Amount]
+	FROM tbl_MonthlySalary AS A 
+	INNER JOIN tbl_MonthlySalaryDetails AS C ON C.monthlySalaryId=A.monthlySalaryId
+	left outer join tbl_SalaryVoucherDetails As S on S.employeeId=C.employeeId
+	left outer join tbl_SalaryVoucherMaster as M on M.salaryVoucherMasterId=S.salaryVoucherMasterId
+	INNER JOIN tbl_AccountLedger AS B ON B.ledgerId=M.ledgerId 
+	left outer join tbl_VoucherType as V on V.voucherTypeId=M.voucherTypeId
+	WHERE
+	 M.date BETWEEN @fromDate AND @toDate 
+	 AND @employeeId=-1
+	  AND M.ledgerId=CASE WHEN @ledgerId =-1 THEN  M.ledgerId   ELSE @ledgerId END
+	   AND M.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  M.invoiceNo  ELSE  @invoiceNo +'%' END
+	   GROUP BY M.salaryVoucherMasterId,M.invoiceNo,M.date,S.salary,B.ledgerName,voucherTypeName
+UNION
+SELECT DISTINCT
+	A.debitNoteMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],	
+	'' AS [Cash/Party],
+	convert(decimal(18,2),totalAmount)  AS [Amount]
+	FROM tbl_DebitNoteMaster AS A 
+	INNER JOIN tbl_DebitNoteDetails AS C ON C.debitNoteMasterId=A.debitNoteMasterId
+	INNER JOIN tbl_AccountLedger AS B ON C.ledgerId=B.ledgerId
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId 
+	WHERE
+	 A.date BETWEEN @fromDate AND @toDate 
+	  AND @ledgerId=-1
+	    AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+ UNION
+SELECT DISTINCT
+	A.advancePaymentId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party],
+	convert(decimal(18,2),amount)  AS [Amount]
+	FROM tbl_AdvancePayment AS A 
+	INNER JOIN tbl_AccountLedger AS B ON B.ledgerId=A.ledgerId 
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.date BETWEEN @fromDate AND @toDate 
+	 AND B.ledgerId=CASE WHEN @ledgerId =-1 THEN  B.ledgerId   ELSE @ledgerId END
+     AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+UNION
+SELECT DISTINCT
+	A.dailySalaryVoucherMasterId AS Id,
+    voucherTypeName AS [Voucher Type],
+	A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party],
+	convert(decimal(18,2),totalAmount)  AS [Amount]
+	FROM tbl_DailySalaryVoucherMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON B.ledgerId=A.ledgerId 
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.date BETWEEN @fromDate AND @toDate 
+	 AND B.ledgerId=CASE WHEN @ledgerId =-1 THEN  B.ledgerId   ELSE @ledgerId END
+	AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+UNION
+SELECT 
+	A.pdcClearanceMasterId AS Id,
+   voucherTypeName AS [Voucher Type],
+	A.invoiceNo AS [Invoice No],
+	REPLACE(CONVERT(VARCHAR(11),A.date, 106), ' ', '-') AS [Date],
+	B.ledgerName AS [Cash/Party] ,
+	0 AS [Amount]
+	FROM tbl_PDCClearanceMaster AS A 
+	INNER JOIN tbl_AccountLedger AS B ON A.ledgerId=B.ledgerId 
+	left outer join tbl_VoucherType as V on A.voucherTypeId=V.voucherTypeId
+	WHERE
+	 A.date  BETWEEN @fromDate AND @toDate 
+	AND  A.ledgerId=CASE WHEN @ledgerId =-1 THEN A.ledgerId ELSE @ledgerId END 
+	AND @employeeId = -1
+	AND  A.invoiceNo LIKE CASE WHEN @invoiceNo ='' THEN  A.invoiceNo  ELSE   @invoiceNo +'%' END
+ ) AS TEMP ORDER BY CAST(Date AS DATETIME) DESC ,[Voucher Type] 
+
+	END
+GO
+
+------------------------------------------------------------------------------------------
+dbo.VoucherTypeChechReferences
+------------------------------------------------------------------------------------------
+
+
+
+CREATE PROCEDURE [dbo].[VoucherTypeChechReferences]
+	@voucherTypeId DECIMAL(18,0)
+AS
+IF 
+(SELECT COUNT(voucherTypeId) FROM tbl_SuffixPrefix WHERE voucherTypeId=@voucherTypeId) > 0
+     OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_SalaryVoucherMaster WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_DailySalaryVoucherMaster WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_AdvancePayment WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_ContraMaster WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_PaymentMaster WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_ReceiptMaster WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_JournalMaster WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_ServiceMaster WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_PDCPayableMaster WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+    (SELECT COUNT(voucherTypeId) FROM tbl_PDCReceivableMaster WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_PDCClearanceMaster WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_DebitNoteMaster WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_CreditNoteMaster WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_PartyBalance WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_PurchaseMaster WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_AdditionalCost WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_SalesMaster WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_SalesQuotationMaster WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR
+	 
+	(SELECT COUNT(voucherTypeId) FROM tbl_StockPosting WHERE voucherTypeId=@voucherTypeId) > 0
+
+	OR	
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_PurchaseOrderMaster WHERE voucherTypeId=@voucherTypeId) > 0
+		
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_StockJournalMaster WHERE voucherTypeId=@voucherTypeId) > 0
+	
+	OR
+
+	(SELECT COUNT(voucherTypeId) FROM tbl_LedgerPosting WHERE voucherTypeId=@voucherTypeId) > 0
+
+
+	SELECT 1
+
+	ELSE
+
+	SELECT 0
+GO

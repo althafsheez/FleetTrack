@@ -15,7 +15,7 @@ connection_url = URL.create(
     query={
         "driver": "ODBC Driver 18 for SQL Server",
         "Encrypt": "yes",
-        "TrustServerCertificate": "no",
+        "TrustServerCertificate": os.getenv("DB_TRUST_SERVER_CERTIFICATE", "no"),
     },
 )
 

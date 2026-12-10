@@ -1,5 +1,11 @@
 # Current state audit
 
+## Customers reference refresh
+
+The Customers register now follows the supplied reference layout with the existing paginated API, name and mobile filters, create/view/edit drawers, row actions and selectable page size. The shared sidebar has been restyled while retaining existing navigation routes. Customer deletion remains disabled. Targeted ESLint passes. The production build is blocked by the pre-existing missing `getContractPrintPdfUrl` export in Contract print; TypeScript also reports existing Customer drawer typing errors and stale generated route types. Authenticated visual and live API verification of this refresh remain UNKNOWN.
+
+Local database access and demo authentication were verified on 2026-12-10: the backend connected to the restored `Balance` database using IPv4, and the requested active demo account was inserted into `VT_ApplicationUsers` in the existing legacy password format. The authentication service accepted that account. Browser login remains unverified.
+
 ## Merge of hanna into prod_main
 
 The Azure SQL environment-based connection and deployment changes were combined with the PDC routes and frontend API. Credentialed CORS accepts the explicit configured and deployment origins; additional tunnel origins must be configured through CORS_ORIGINS. The merged database configuration requires DB_HOST, DB_PORT, DB_NAME, DB_USERNAME, and DB_PASSWORD. Live Azure and local database connectivity after this merge are UNKNOWN.

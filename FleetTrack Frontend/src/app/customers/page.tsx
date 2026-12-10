@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import { createCustomer, getCurrentUser, getCustomersPage, logout, searchCustomersPage, updateCustomer, type AuthenticatedUser, type CustomerPayload, type CustomerRecord } from "@/lib/api";
 import { FleetSidebar } from "@/components/fleet-sidebar";
 
@@ -54,18 +55,31 @@ export default function CustomersPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [totalCustomers, setTotalCustomers] = useState(0);
   const [offset, setOffset] = useState(0);
-  const pageSize = 10;
+  const pageSize = 12;
   const [loadingCustomers, setLoadingCustomers] = useState(true);
   const [customerError, setCustomerError] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<"create" | "view" | "edit" | null>(null);
   const [selected, setSelected] = useState<Customer>(demoCustomers[0]);
+  const [actionMenu, setActionMenu] = useState<{ customer: Customer; top: number; right: number } | null>(null);
+
+  useEffect(() => {
+    if (!actionMenu) return;
+    const dismiss = (event: MouseEvent) => { if (!(event.target as Element).closest("[data-customer-actions]")) setActionMenu(null); };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setActionMenu(null); };
+    const scroll = () => setActionMenu(null);
+    document.addEventListener("click", dismiss);
+    document.addEventListener("keydown", escape);
+    window.addEventListener("scroll", scroll, true);
+    window.addEventListener("resize", scroll);
+    return () => { document.removeEventListener("click", dismiss); document.removeEventListener("keydown", escape); window.removeEventListener("scroll", scroll, true); window.removeEventListener("resize", scroll); };
+  }, [actionMenu]);
 
   useEffect(() => {
     async function load() {
       try {
         const activeUser = await getCurrentUser();
         setUser(activeUser);
-        const page = await getCustomersPage(0, pageSize);
+        const page = await getCustomersPage(0, 12);
         setCustomers(page.items.map(customerFromApi));
         setTotalCustomers(page.total);
       } catch (error) {
@@ -84,10 +98,10 @@ export default function CustomersPage() {
   const firstVisiblePage = Math.max(1, Math.min(currentPage - 2, totalPages - 4));
   const pageNumbers = Array.from({ length: Math.min(5, totalPages) }, (_, index) => firstVisiblePage + index);
   async function signOut() { try { await logout(); } finally { router.replace("/login"); } }
-  async function loadPage(nextOffset: number, search = Boolean(nameQuery.trim() || mobileQuery.trim())) {
+  async function loadPage(nextOffset: number, search = Boolean(nameQuery.trim() || mobileQuery.trim()), limit = pageSize) {
     setLoadingCustomers(true); setCustomerError(null);
     try {
-      const page = search ? await searchCustomersPage(nextOffset, pageSize, nameQuery, mobileQuery) : await getCustomersPage(nextOffset, pageSize);
+      const page = search ? await searchCustomersPage(nextOffset, limit, nameQuery, mobileQuery) : await getCustomersPage(nextOffset, limit);
       setCustomers(page.items.map(customerFromApi)); setTotalCustomers(page.total); setOffset(page.offset);
     } catch (error) { setCustomerError(error instanceof Error ? error.message : "Customer records could not be completed."); }
     finally { setLoadingCustomers(false); }
@@ -106,19 +120,23 @@ export default function CustomersPage() {
   if (!user) return null;
 
   return <div className="cu-app">
-    <FleetSidebar />
+    <FleetSidebar user={user} onLogout={signOut} />
     <div className="cu-frame">
-      <header className="cu-topbar"><div className="cu-crumb"><b>FleetTrack</b><span>/</span><span>Operations</span><span>/</span><strong>Customers</strong><i /></div>
-        <div className="cu-user"><button type="button"><Icon name="storefront" /></button><button className="cu-notice" type="button"><Icon name="notifications" /></button><i /><span className="cu-avatar">{user.displayName.slice(0, 2).toUpperCase()}</span><span><b>{user.displayName}</b><small>{user.userName}</small></span><button className="cu-logout" onClick={signOut} type="button"><Icon name="logout" />Logout</button></div>
-      </header>
-      <main className="cu-main">
-        <div className="cu-page-heading"><div><h1>Customers</h1><p>Manage customer contact, identification, credit, and account information.</p></div><button className="cu-primary" onClick={() => setDrawer("create")} type="button"><Icon name="add" />Add Customer</button></div>
-        <section className="cu-filter-panel"><div><label>Customer Name</label><span><input onChange={(event) => setNameQuery(event.target.value)} placeholder="Search by name…" value={nameQuery} />{nameQuery && <button aria-label="Clear name search" onClick={() => setNameQuery("")} type="button"><Icon name="close" /></button>}</span></div><div><label>Mobile Number</label><input onChange={(event) => setMobileQuery(event.target.value)} placeholder="+971 50…" value={mobileQuery} /></div><button className="cu-filter-button" onClick={runSearch} type="button"><Icon name="filter" />Search</button><button className="cu-clear" onClick={clearSearch} type="button">Clear</button></section>
-        <div className="cu-list-meta"><span>{loadingCustomers ? "Loading customer records…" : <>Showing <b>{totalCustomers ? offset + 1 : 0}–{Math.min(offset + pageSize, totalCustomers)}</b> of <b>{totalCustomers}</b> customer records</>}</span><span>Connected to the customer API</span></div>
-        {customerError && <p className="cu-api-error">{customerError}</p>}
-        <section className="cu-table-card"><div className="cu-table-wrap"><table><thead><tr><th className="cu-sticky-action">Actions</th><th>Customer ID</th><th>Customer Name</th><th>Type</th><th>Mobile</th><th>Email</th><th>Emirate</th><th>Credit Limit</th></tr></thead><tbody>{visibleCustomers.map((customer) => <tr key={customer.id}><td className="cu-sticky-action"><div className="cu-actions"><button aria-label="View customer" onClick={() => open(customer, "view")} type="button"><Icon name="visibility" /></button><button aria-label="Edit customer" onClick={() => open(customer, "edit")} type="button"><Icon name="edit" /></button><button aria-label="Delete unavailable until approved" disabled type="button"><Icon name="delete" /></button></div></td><td><code>{customer.id}</code></td><td><b>{customer.name}</b><small>{customer.arabicName}</small></td><td><span className={customer.corporate ? "cu-type corporate" : "cu-type individual"}><i />{customer.corporate ? "Corporate" : "Individual"}</span></td><td><code>{customer.mobile}</code></td><td className="cu-email">{customer.email}</td><td><span className="cu-emirate">{customer.emirate}</span></td><td className="cu-credit">{customer.creditLimit}</td></tr>)}</tbody></table></div><footer className="cu-pagination"><span>Page {currentPage} of {totalPages}</span><div><button disabled={offset === 0 || loadingCustomers} onClick={() => loadPage(Math.max(0, offset - pageSize))} type="button">Previous</button>{pageNumbers.map((page) => <button aria-current={page === currentPage ? "page" : undefined} className={page === currentPage ? "cu-page-active" : ""} disabled={loadingCustomers || page === currentPage} key={page} onClick={() => loadPage((page - 1) * pageSize)} type="button">{page}</button>)}<button disabled={offset + pageSize >= totalCustomers || loadingCustomers} onClick={() => loadPage(offset + pageSize)} type="button">Next</button></div></footer></section>
+      <main className="cu-main cu-customers-main">
+        <div className="cu-page-heading"><h1>Customers</h1></div>
+        <form className="cu-toolbar" onSubmit={(event) => { event.preventDefault(); void runSearch(); }}>
+          <label className="cu-search"><span aria-hidden="true">⌕</span><input aria-label="Search customers by name" onChange={(event) => setNameQuery(event.target.value)} placeholder="Search customers..." value={nameQuery} /></label>
+          <input className="cu-mobile-search" aria-label="Search by mobile number" onChange={(event) => setMobileQuery(event.target.value)} placeholder="Mobile number" value={mobileQuery} />
+          <button className="cu-search-submit" type="submit">Search</button>
+          {(nameQuery || mobileQuery) && <button className="cu-clear" onClick={() => void clearSearch()} type="button">Clear</button>}
+
+          <button className="cu-primary" onClick={() => setDrawer("create")} type="button"><Icon name="add" />Add Customer</button>
+        </form>
+        {customerError && <p className="cu-api-error" role="alert">{customerError}</p>}
+        <section className="cu-table-card cu-customer-register"><div className="cu-table-wrap"><table><colgroup><col style={{width:96}} /><col /><col style={{width:154}} /><col style={{width:159}} /><col style={{width:179}} /><col style={{width:173}} /><col style={{width:153}} /><col style={{width:100}} /></colgroup><thead><tr><th>Sl. No.</th><th>Customer name</th><th>Nationality</th><th>Type</th><th>Mobile</th><th>Emirate</th><th>ID expiry</th><th className="cu-actions-heading"><span>Actions</span></th></tr></thead><tbody>{visibleCustomers.map((customer, index) => <tr key={customer.id}><td>{offset + index + 1}</td><td><b>{customer.name}</b></td><td>{customer.raw?.Nationality || "—"}</td><td>{customer.corporate ? "Corporate" : "Individual"}</td><td>{customer.mobile}</td><td>{customer.emirate}</td><td>{customer.expiry}</td><td><button data-customer-actions className="cu-action-trigger" aria-label={`Actions for ${customer.name}`} aria-expanded={actionMenu?.customer.id === customer.id} aria-haspopup="menu" onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); setActionMenu(actionMenu?.customer.id === customer.id ? null : { customer, top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 150)), right: Math.max(8, window.innerWidth - rect.right) }); }} type="button">•••</button></td></tr>)}</tbody></table>{!loadingCustomers && !visibleCustomers.length && <p className="cu-empty">No customers found.</p>}</div><footer className="cu-pagination"><div className="cu-page-controls"><span>{visibleCustomers.length ? offset + 1 : 0}–{visibleCustomers.length ? offset + visibleCustomers.length : 0} of {totalCustomers}</span><button aria-label="Previous page" disabled={offset === 0 || loadingCustomers} onClick={() => void loadPage(Math.max(0, offset - pageSize))} type="button">‹</button>{pageNumbers.map((page) => <button aria-current={page === currentPage ? "page" : undefined} className={page === currentPage ? "cu-page-active" : ""} disabled={loadingCustomers || page === currentPage} key={page} onClick={() => void loadPage((page - 1) * pageSize)} type="button">{page}</button>)}<button aria-label="Next page" disabled={offset + pageSize >= totalCustomers || loadingCustomers} onClick={() => void loadPage(offset + pageSize)} type="button">›</button></div></footer></section>
       </main>
     </div>
+    {actionMenu && createPortal(<div data-customer-actions className="cu-action-menu" role="menu" style={{ top: actionMenu.top, right: actionMenu.right }}><button role="menuitem" onClick={() => { open(actionMenu.customer, "view"); setActionMenu(null); }} type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg> View Customer</button><button role="menuitem" onClick={() => { open(actionMenu.customer, "edit"); setActionMenu(null); }} type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 20 4-.8L20 7.2 16.8 4 4.8 16Z M14.8 6l3.2 3.2"/></svg> Edit Customer</button><button className="cu-action-delete" role="menuitem" disabled title="Delete is unavailable" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg> Delete Customer</button></div>, document.body)}
     {drawer && <CustomerDrawer customer={selected} mode={drawer} onClose={() => setDrawer(null)} onEdit={() => setDrawer("edit")} onSaved={() => { setDrawer(null); void loadPage(offset); }} />}
   </div>;
 }

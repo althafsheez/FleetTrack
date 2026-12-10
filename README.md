@@ -86,6 +86,12 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
+Alternatively, after activating the virtual environment, start the backend with the FastAPI CLI:
+
+```bash
+fastapi dev app/main.py
+```
+
 Frontend:
 
 ```bash

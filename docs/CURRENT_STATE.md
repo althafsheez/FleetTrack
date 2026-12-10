@@ -1,5 +1,11 @@
 # Current state audit
 
+## Customers reference refresh
+
+The Customers register now follows the supplied reference layout with the existing paginated API, name and mobile filters, create/view/edit drawers, row actions and 12-row pagination. The shared sidebar has been restyled while retaining existing navigation routes. Customer deletion remains disabled. Targeted ESLint passes. The production build is blocked by the pre-existing missing `getContractPrintPdfUrl` export in Contract print; TypeScript also reports existing Customer drawer typing errors and stale generated route types. Authenticated visual and live API verification of this refresh remain UNKNOWN.
+
+Local database access and demo authentication were verified on 2026-12-10: the backend connected to the restored `Balance` database using IPv4, and the requested active demo account was inserted into `VT_ApplicationUsers` in the existing legacy password format. The authentication service accepted that account. Browser login remains unverified.
+
 ## Login proxy correction
 
 The frontend API client defaults to the existing same-origin `/api` rewrite, keeping the session cookie on the frontend host. `NEXT_PUBLIC_API_BASE_URL` can override that default; `BACKEND_API_URL` configures the rewrite target. A live local login and `/auth/me` through the rewrite both returned HTTP 200, with the session cookie forwarded explicitly for the second request. Browser behavior and hosted deployments remain unverified. The focused frontend lint and five backend auth tests passed; the full TypeScript check still reports the previously documented Contract print and Customer errors.

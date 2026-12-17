@@ -80,3 +80,23 @@
 .cu-action-menu{transform-origin:top right;animation:cu-action-menu-enter 160ms ease-out both}
 @media(prefers-reduced-motion:reduce){.cu-action-menu{animation:none}}
 .cu-customer-register .cu-pagination{justify-content:flex-end}
+/* Rounded Customers page controls. */
+.cu-customers-main .cu-search,.cu-customers-main .cu-mobile-search,.cu-customers-main .cu-search-submit,.cu-customers-main .cu-clear,.cu-customers-main .cu-toolbar .cu-primary,.cu-customer-register,.cu-customer-register .cu-action-trigger{border-radius:12px}
+.cu-customer-register .cu-table-wrap{border-radius:12px 12px 0 0}
+.cu-customer-register .cu-pagination{border-radius:0 0 12px 12px}
+/* Customers page radius trial. */
+.cu-app:has(.cu-customers-main) .ft-nav-link{border-radius:8px}
+.cu-customers-main input,.cu-customers-main button,.cu-app:has(.cu-customers-main) .cu-drawer input,.cu-app:has(.cu-customers-main) .cu-drawer select,.cu-app:has(.cu-customers-main) .cu-drawer textarea,.cu-app:has(.cu-customers-main) .cu-drawer button,.cu-customers-main .cu-search{border-radius:8px}
+.cu-customer-register .cu-pagination button{border-radius:6px}
+.cu-action-menu{border-radius:10px}.cu-action-menu button{border-radius:8px}
+.cu-customer-register{border-radius:14px}.cu-customer-register .cu-table-wrap{border-radius:14px 14px 0 0}.cu-customer-register .cu-pagination{border-radius:0 0 14px 14px}
+.cu-app:has(.cu-customers-main) .cu-drawer{border-radius:14px 0 0 14px}
+.cu-customers-main .cu-search,.cu-customers-main .cu-mobile-search,.cu-customers-main .cu-search-submit,.cu-customers-main .cu-clear,.cu-customers-main .cu-toolbar .cu-primary,.cu-customer-register .cu-action-trigger{border-radius:8px}
+.cu-customer-register .cu-table-wrap{max-height:676px;overflow:auto}.cu-customer-register thead th{position:sticky;top:0;z-index:1}
+.cu-sort-serial{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:transparent;color:inherit;font:inherit;white-space:nowrap;cursor:pointer}.cu-sort-serial:focus-visible{outline:2px solid #0758f7;outline-offset:3px}
+/* Customer table scrollbar. */
+.cu-customer-register .cu-table-wrap{scrollbar-width:thin;scrollbar-color:#b3becd #f4f6f9}
+.cu-customer-register .cu-table-wrap::-webkit-scrollbar{width:10px;height:10px}
+.cu-customer-register .cu-table-wrap::-webkit-scrollbar-track{background:#f4f6f9;border-radius:10px}
+.cu-customer-register .cu-table-wrap::-webkit-scrollbar-thumb{background:#b3becd;border:3px solid #f4f6f9;border-radius:10px}
+.cu-customer-register .cu-table-wrap::-webkit-scrollbar-thumb:hover{background:#8797ab}

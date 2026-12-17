@@ -1,5 +1,9 @@
 # Current state audit
 
+## Customer serial number sorting
+
+The Customers register displays 50 rows per page with table scrolling and supports ascending or descending serial order via the Sl. No. heading. Paginated customer list and search endpoints accept `order=asc` or `order=desc` for ledger ID ordering, defaulting to the existing ascending order. The displayed serial numbers are positions within the filtered result, not ledger IDs. Isolated SQLite repository checks passed for both orders, pagination, customer-group filtering, and name/mobile search; frontend ESLint and backend compilation passed. Live MSSQL endpoints and browser interaction remain UNKNOWN.
+
 ## Customers reference refresh
 
 The Customers register now follows the supplied reference layout with the existing paginated API, name and mobile filters, create/view/edit drawers, row actions and selectable page size. The shared sidebar has been restyled while retaining existing navigation routes. Customer deletion remains disabled. Targeted ESLint passes. The production build is blocked by the pre-existing missing `getContractPrintPdfUrl` export in Contract print; TypeScript also reports existing Customer drawer typing errors and stale generated route types. Authenticated visual and live API verification of this refresh remain UNKNOWN.

@@ -18,8 +18,8 @@ def get_all_customers_service(db: Session):
     return get_all_customers(db)
 
 
-def get_customers_page_service(db: Session, offset: int, limit: int):
-    items, total = get_customers_page(db, offset, limit)
+def get_customers_page_service(db: Session, offset: int, limit: int, order: str = "asc"):
+    items, total = get_customers_page(db, offset, limit, order)
     return {"items": items, "total": total, "offset": offset, "limit": limit}
 
 def get_customer_by_id_service(
@@ -72,6 +72,7 @@ def search_customers_page_service(
     limit: int,
     name: str = None,
     mobile: str = None,
+    order: str = "asc",
 ):
-    items, total = search_customers_page(db, offset, limit, name, mobile)
+    items, total = search_customers_page(db, offset, limit, name, mobile, order)
     return {"items": items, "total": total, "offset": offset, "limit": limit}

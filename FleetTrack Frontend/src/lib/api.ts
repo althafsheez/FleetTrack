@@ -624,9 +624,9 @@ export async function getCurrentUser() {
 export async function getLookup(path: string) {
   return request<LookupRecord[]>(`/lookups/${path}`);
 }
-export async function getCustomersPage(offset = 0, limit = 10) {
+export async function getCustomersPage(offset = 0, limit = 10, order?: "asc" | "desc") {
   return request<Page<CustomerRecord>>(
-    `/customers/page${qs({ offset, limit })}`,
+    `/customers/page${qs({ offset, limit, order })}`,
   );
 }
 export async function searchCustomersPage(
@@ -634,9 +634,10 @@ export async function searchCustomersPage(
   limit = 10,
   name?: string,
   mobile?: string,
+  order?: "asc" | "desc",
 ) {
   return request<Page<CustomerRecord>>(
-    `/customers/search/page${qs({ offset, limit, name, mobile })}`,
+    `/customers/search/page${qs({ offset, limit, name, mobile, order })}`,
   );
 }
 export async function createCustomer(payload: CustomerPayload) {

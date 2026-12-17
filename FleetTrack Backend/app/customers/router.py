@@ -1,4 +1,6 @@
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends , HTTPException
 from sqlalchemy.orm import Session
 from .schemas import CustomerCreate, CustomerUpdate, CustomerResponse, PaginatedCustomerResponse
@@ -18,11 +20,12 @@ router = APIRouter(prefix="/customers", tags=["Customers"])
 def get_customers_page(
     offset: int = 0,
     limit: int = 10,
+    order: Literal["asc", "desc"] = "asc",
     db: Session = Depends(get_db),
 ):
     if offset < 0 or not 1 <= limit <= 100:
         raise HTTPException(status_code=422, detail="offset must be non-negative and limit must be between 1 and 100")
-    return get_customers_page_service(db, offset, limit)
+    return get_customers_page_service(db, offset, limit, order)
 
 
 @router.get("/search/page", response_model=PaginatedCustomerResponse)
@@ -31,11 +34,12 @@ def search_customers_page(
     limit: int = 10,
     name: str = None,
     mobile: str = None,
+    order: Literal["asc", "desc"] = "asc",
     db: Session = Depends(get_db),
 ):
     if offset < 0 or not 1 <= limit <= 100:
         raise HTTPException(status_code=422, detail="offset must be non-negative and limit must be between 1 and 100")
-    return search_customers_page_service(db, offset, limit, name, mobile)
+    return search_customers_page_service(db, offset, limit, name, mobile, order)
 
 @router.get("/search",response_model=list[CustomerResponse])
 def search_customer(

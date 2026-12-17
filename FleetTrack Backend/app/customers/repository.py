@@ -10,12 +10,12 @@ def get_all_customers(db:Session):
     )
 
 
-def get_customers_page(db: Session, offset: int, limit: int):
+def get_customers_page(db: Session, offset: int, limit: int, order: str = "asc"):
     query = db.query(TblAccountLedger).filter(TblAccountLedger.accountGroupId == 26)
     total = query.count()
     items = (
         query
-        .order_by(TblAccountLedger.ledgerId)
+        .order_by(TblAccountLedger.ledgerId.desc() if order == "desc" else TblAccountLedger.ledgerId.asc())
         .offset(offset)
         .limit(limit)
         .all()
@@ -88,6 +88,7 @@ def search_customers_page(
     limit: int,
     name: str = None,
     mobile: str = None,
+    order: str = "asc",
 ):
     query = db.query(TblAccountLedger).filter(TblAccountLedger.accountGroupId == 26)
     if name:
@@ -95,5 +96,5 @@ def search_customers_page(
     if mobile:
         query = query.filter(TblAccountLedger.mobile.ilike(f"%{mobile}%"))
     total = query.count()
-    items = query.order_by(TblAccountLedger.ledgerId).offset(offset).limit(limit).all()
+    items = query.order_by(TblAccountLedger.ledgerId.desc() if order == "desc" else TblAccountLedger.ledgerId.asc()).offset(offset).limit(limit).all()
     return items, total

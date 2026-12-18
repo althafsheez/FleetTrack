@@ -4,7 +4,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends , HTTPException
 from sqlalchemy.orm import Session
 from .schemas import CustomerCreate, CustomerUpdate, CustomerResponse, PaginatedCustomerResponse
-from app.database.session import get_db
+from app.db_connection.session import get_db
 from .service import ( get_all_customers,
                       get_customer_by_id_service,
                         create_customer_service, 

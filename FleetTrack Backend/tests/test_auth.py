@@ -19,7 +19,7 @@ from app.auth.security import (
     decode_session_token,
     verify_legacy_password,
 )
-from app.generated_models.models import t_VT_ApplicationUsers
+from app.db_models.models import t_VT_ApplicationUsers
 
 
 def _legacy_digest(password: str) -> str:

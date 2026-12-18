@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
-from app.database.session import get_db
+from app.db_connection.session import get_db
 
 from .dependencies import get_current_user
 from .schemas import AuthenticatedUser, LoginRequest, LoginResponse

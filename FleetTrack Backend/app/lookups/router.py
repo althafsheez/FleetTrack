@@ -9,7 +9,7 @@ from .service import ( get_states_service , get_plate_categories_service , get_p
                         get_billing_types_service, get_visa_types_service, get_license_types_service, get_nationalities_service,
                         get_fuel_levels_service, get_customer_types_service, get_confirmation_ref_types_service, get_contract_statuses_service,
                         get_customer_users_service)
-from app.database.session import get_db
+from app.db_connection.session import get_db
 
 router = APIRouter(prefix="/lookups", tags=["Lookups"])
 

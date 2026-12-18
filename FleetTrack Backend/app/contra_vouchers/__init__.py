@@ -1,1 +1,0 @@
-"""Contra Voucher backend module."""

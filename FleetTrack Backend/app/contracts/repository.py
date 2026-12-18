@@ -1,5 +1,5 @@
 from sqlalchemy import String, and_, cast, func, or_, select
-from app.generated_models.models import (
+from app.db_models.models import (
     Base,
     TblAccountLedger,
     TblVehicleContractType,

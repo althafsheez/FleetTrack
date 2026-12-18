@@ -2,8 +2,8 @@ from calendar import monthrange
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from fastapi import HTTPException
-from app.generated_models.models import Base
-from app.master_data import database_errors, require_reference
+from app.db_models.models import Base
+from app.db_connection.errors import database_errors
 from . import repository as repo
 from .pdf import render_contract_pdf
 
@@ -22,30 +22,6 @@ MONTHLY_CONTRACT_TYPE = 3
 LEASE_CONTRACT_TYPE = 4
 MONTH_END_BILLING_TYPE = 1
 DATE_TO_DATE_BILLING_TYPE = 2
-
-REFERENCES = {
-    "ContractType": ("tbl_VehicleContractType", "contractType"),
-    "ContractLocId": ("VT_Veh_LocationMaster", "LocationId"),
-    "VehicleId": ("VT_Veh_VehicleMaster", "VehicleId"),
-    "PaymentMode": ("tbl_PaymentMode", "paymentMode"),
-    "DiscountType": ("VT_DiscountType", "DiscountTypeId"),
-    "BillingType": ("tbl_SalesInvoiceBillingType", "invoiceTypeId"),
-    "VisaType": ("VT_VisaType", "Id"),
-    "DrivingLicenseType": ("VT_DLTypes", "DLTypeId"),
-    "Nationality": ("VT_Nationality", "NationalityId"),
-    "FuelLevelIdOut": ("VT_Veh_FuelLevelMaster", "FuelLevelId"),
-    "LocationOut": ("VT_Veh_LocationMaster", "LocationId"),
-    "SalesPersonId": ("tbl_Employee", "employeeId"),
-    "CheckedOutBy": ("VT_ApplicationUsers", "UserID"),
-}
-
-DRIVER_REFERENCES = {
-    "ContractId": ("VT_ContractMaster", "ContractId"),
-    "VisaType": ("VT_VisaType", "Id"),
-    "DrivingLicenseType": ("VT_DLTypes", "DLTypeId"),
-    "NationalityId": ("VT_Nationality", "NationalityId"),
-}
-
 
 def _text(value, default=""):
     if value is None:
@@ -111,18 +87,6 @@ def _billing_values(payload):
     if payload.BillingType == MONTH_END_BILLING_TYPE:
         next_invoice_date = _first_day_next_month(payload.ContractStartDate)
     return payment_type, False, next_invoice_date, payload.ContractStartDate
-
-
-def _validate_references(db, payload):
-    for field, (table, key) in REFERENCES.items():
-        value = getattr(payload, field, None)
-        require_reference(db, table, key, value, field)
-
-
-def _validate_customer_type_references(db, customer_type):
-    require_reference(db, "VT_LookupTable", "LookupId", CUSTOMER_SOURCE_REFERRAL, "CustomerSource")
-    require_reference(db, "VT_LookupTable", "LookupId", customer_type, "CustomerType")
-    require_reference(db, "VT_LookupTable", "LookupId", _confirmation_ref_type(customer_type), "ConfirmationRefType")
 
 
 def _contract_values(payload, customer, now):
@@ -265,8 +229,6 @@ def create_contract(db, payload):
         vehicle = repo.get_vehicle(db, payload.VehicleId)
         if vehicle is None:
             raise HTTPException(422, "VehicleId: selected vehicle does not exist")
-        _validate_references(db, payload)
-        _validate_customer_type_references(db, _customer_type(customer))
 
         contract_id = repo.create_contract(
             db,
@@ -376,12 +338,6 @@ def list_contract_view_page(db, customer_name=None, agreement_no=None, vehicle=N
     return {"items": rows, "total": total, "offset": offset, "limit": limit}
 
 
-def _validate_driver_references(db, values):
-    for field, (table, key) in DRIVER_REFERENCES.items():
-        if field in values:
-            require_reference(db, table, key, values[field], field)
-
-
 def list_drivers(db, **filters):
     with database_errors(db):
         return repo.list_drivers(db, **filters)
@@ -398,7 +354,6 @@ def get_driver_detail(db, driver_id):
 def create_driver(db, payload):
     values = payload.model_dump()
     with database_errors(db):
-        _validate_driver_references(db, values)
         driver_id = repo.create_driver(db, values)
         driver = repo.get_driver_by_id(db, driver_id)
         db.commit()
@@ -409,7 +364,6 @@ def update_driver(db, driver_id, payload):
     with database_errors(db):
         get_driver_detail(db, driver_id)
         values = payload.model_dump(exclude_unset=True)
-        _validate_driver_references(db, values)
         if values:
             repo.update_driver(db, driver_id, values)
         driver = repo.get_driver_by_id(db, driver_id)
@@ -501,14 +455,6 @@ def get_contract_print_pdf(db, contract_id, assignment_id):
     return render_contract_pdf(data), _text(data["agreementNo"]) or str(contract_id)
 
 
-def _validate_contract_update_references(db, values):
-    for field, (table, key) in REFERENCES.items():
-        if field in values and values[field] is not None:
-            require_reference(db, table, key, values[field], field)
-    if "UpdatedBy" in values:
-        require_reference(db, "VT_ApplicationUsers", "UserID", values["UpdatedBy"], "UpdatedBy")
-
-
 def update_contract(db, contract_id, payload):
     """Update only fields already captured by this MVP; customer and vehicle stay fixed."""
     values = payload.model_dump(exclude_unset=True)
@@ -522,7 +468,6 @@ def update_contract(db, contract_id, payload):
         }
         if repo.has_rental_invoice(db, contract_id) and billing_locked_fields.intersection(values):
             raise HTTPException(409, "Billing terms cannot be changed after a Rental Invoice exists")
-        _validate_contract_update_references(db, values)
 
         start_date = values.get("ContractStartDate", contract["ContractStartDate"])
         end_date = values.get("ContractExpectedEndDate", contract["ContractExpectedEndDate"])
@@ -551,7 +496,6 @@ def update_contract(db, contract_id, payload):
         }
         driver_values = {target: values[source] for source, target in driver_mapping.items() if source in values}
         if driver_values and driver is not None:
-            _validate_driver_references(db, driver_values)
             repo.update_driver(db, driver["ContractDriverId"], driver_values)
 
         assignment = repo.get_vehicle_assignment(db, contract_id)

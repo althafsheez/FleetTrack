@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
-from app.database.session import get_db
+from app.db_connection.session import get_db
 from . import service
 from .schemas import PaginatedVehicleResponse, VehicleCreate, VehicleUpdate, VehicleResponse
 

@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Session 
-from app.generated_models.models import TblAccountLedger
+from app.db_models.models import TblAccountLedger
 from .schemas import SupplierCreate, SupplierUpdate
 
 def get_all_suppliers(db:Session):

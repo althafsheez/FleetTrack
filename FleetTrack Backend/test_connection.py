@@ -1,5 +1,5 @@
 
-from app.database.session import engine
+from app.db_connection.session import engine
 
 try:
     with engine.connect() as connection:

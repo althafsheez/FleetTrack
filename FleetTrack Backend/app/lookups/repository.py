@@ -1,6 +1,6 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session 
-from app.generated_models.models import ( TblAccountLedger, TblEmployee, TblPaymentMode, TblVehicleContractType, VTCompanyBranchMaster, VTContractDriverDtls, VTContractMaster, VTDLTypes, VTLookupTable, VTVisaType, VTVehColourMaster, VTVehFuelLevelMaster, VTVehInsuranceCompanyMaster, VTVehInsurancePolicyMaster, VTVehLocationMaster, VTVehPlateCodeMaster , VTVehStateMaster , VTVehPlateCategoryMaster
+from app.db_models.models import ( TblAccountLedger, TblEmployee, TblPaymentMode, TblVehicleContractType, VTCompanyBranchMaster, VTContractDriverDtls, VTContractMaster, VTDLTypes, VTLookupTable, VTVisaType, VTVehColourMaster, VTVehFuelLevelMaster, VTVehInsuranceCompanyMaster, VTVehInsurancePolicyMaster, VTVehLocationMaster, VTVehPlateCodeMaster , VTVehStateMaster , VTVehPlateCategoryMaster
                                           , VTVehMakeMaster , VTVehModelMaster ,
                                           VTVehEngineCapacityMaster, VTVehTCNoMaster, VTVehTariffGroupMaster , VTVehTypeMaster , VTVehFuelTypeMaster 
                                           , VTVehFuelCapacityUnitMaster , VTVehTransmissionMaster ,VTStatusMaster, t_VT_ApplicationUsers, t_VT_DiscountType, t_tbl_SalesInvoiceBillingType, t_VT_Nationality )
@@ -126,7 +126,7 @@ def get_statuses(db:Session):
     )
 
 def get_insurance_types(db: Session):
-    from app.generated_models.models import VTVehInsuranceTypeMaster
+    from app.db_models.models import VTVehInsuranceTypeMaster
     return db.query(VTVehInsuranceTypeMaster).all()
 
 def get_contract_types(db: Session):

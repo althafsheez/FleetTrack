@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends , HTTPException
 from sqlalchemy.orm import Session
 from .schemas import SupplierCreate, SupplierUpdate , SupplierResponse
-from app.database.session import get_db
+from app.db_connection.session import get_db
 from .service import ( get_all_suppliers_service,
                       get_supplier_by_id_service,
                         create_supplier_service, 

@@ -1,1 +1,0 @@
-"""Payment Voucher backend module."""

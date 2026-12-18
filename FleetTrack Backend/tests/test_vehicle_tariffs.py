@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.exc import IntegrityError
 from app.main import app
-from app.database.session import get_db
-from app.generated_models.models import Base
+from app.db_connection.session import get_db
+from app.db_models.models import Base
 from app.vehicles import repository as vehicles, service
 from app.tariffs import repository as tariffs
 from app.tariffs.schemas import TariffRatesUpdate

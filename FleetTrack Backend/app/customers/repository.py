@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Session 
-from app.generated_models.models import TblAccountLedger
+from app.db_models.models import TblAccountLedger
 from .schemas import CustomerCreate, CustomerUpdate
 
 def get_all_customers(db:Session):

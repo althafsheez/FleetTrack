@@ -1,1 +1,0 @@
-"""Sales invoice API package."""

@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 from app.contracts import repository as contracts
 from app.contracts import service as contract_service
-from app.generated_models.models import Base
+from app.db_models.models import Base
 from app.lookups import repository as lookups
 from app.contracts.schemas import (
     ContractCreate,

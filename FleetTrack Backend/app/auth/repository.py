@@ -1,7 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.generated_models.models import t_VT_ApplicationUsers
+from app.db_models.models import t_VT_ApplicationUsers
 
 
 def get_user_by_username(db: Session, username: str):

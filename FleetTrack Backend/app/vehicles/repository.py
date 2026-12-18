@@ -1,5 +1,5 @@
 from sqlalchemy import func, select, or_
-from app.generated_models.models import VTVehVehicleMaster
+from app.db_models.models import VTVehVehicleMaster
 
 TABLE = VTVehVehicleMaster.__table__
 

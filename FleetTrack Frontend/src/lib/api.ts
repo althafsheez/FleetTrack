@@ -94,10 +94,15 @@ function qs(params: Record<string, QueryValue>) {
   return text ? `?${text}` : "";
 }
 
+export type UserPrivilege = { formName: string; action: string };
 export type AuthenticatedUser = {
   userId: number;
   userName: string;
   displayName: string;
+  roleName?: string | null;
+  isAdmin?: boolean;
+  /** tbl_Privilege rows of the user's role (only from getCurrentUser). */
+  privileges?: UserPrivilege[];
 };
 export type LookupRecord = Record<
   string,
@@ -658,7 +663,20 @@ function allocationAmount(row: Json) {
   return num(row.debit) > 0 ? String(row.debit) : String(row.credit ?? "0");
 }
 function toUser(user: Json): AuthenticatedUser {
-  return { userId: user.userId, userName: user.userName, displayName: user.displayName ?? user.userName };
+  return {
+    userId: user.userId, userName: user.userName, displayName: user.displayName ?? user.userName,
+    roleName: user.roleName ?? null, isAdmin: Boolean(user.isAdmin),
+    privileges: Array.isArray(user.privileges) ? user.privileges : [],
+  };
+}
+
+/** Same rule as the desktop app's CheckUserPrivilege and the backend: admins can do everything, others need
+ * the role privilege for that form and action, e.g. canDo(user, "frmCustomer", "Delete"). The backend checks
+ * again on every request; this only decides whether to show the button. */
+export function canDo(user: AuthenticatedUser | null | undefined, formName: string, action: string) {
+  if (!user) return false;
+  if (user.isAdmin) return true;
+  return (user.privileges ?? []).some((p) => p.formName === formName && p.action === action);
 }
 
 const voucherTypeCache = new Map<string, Promise<Json[]>>();
@@ -766,6 +784,9 @@ export async function createCustomer(payload: CustomerPayload) {
     body: JSON.stringify(blankToNull(payload)),
   });
 }
+export async function deleteCustomer(id: number) {
+  return request<void>(`${V1}/customers/${id}`, { method: "DELETE" });
+}
 export async function updateCustomer(id: number, payload: CustomerPayload) {
   return request<CustomerRecord>(`${V1}/customers/${id}`, {
     method: "PUT",
@@ -794,6 +815,10 @@ export async function updateVehicle(id: number, payload: VehiclePayload) {
   return request<VehicleRecord>(`${V1}/vehicles/${id}`, { method: "PATCH", body: JSON.stringify(blankToNull(payload)) });
 }
 
+export async function deleteVehicle(id: number) {
+  return request<void>(`${V1}/vehicles/${id}`, { method: "DELETE" });
+}
+
 export async function getTariffGroups(q = "") {
   return request<TariffGroup[]>(
     q ? `${V1}/vehicle-tariff-groups/search${qs({ q })}` : `${V1}/vehicle-tariff-groups`,
@@ -807,6 +832,9 @@ export async function createTariffGroup(name: string) {
     method: "POST",
     body: JSON.stringify({ TariffGroupName: name }),
   });
+}
+export async function deleteTariffGroup(id: number) {
+  return request<void>(`${V1}/vehicle-tariff-groups/${id}`, { method: "DELETE" });
 }
 export async function updateTariffGroup(id: number, payload: Record<string, string | number | null>) {
   return request<TariffRates>(`${V1}/vehicle-tariff-groups/${id}`, {

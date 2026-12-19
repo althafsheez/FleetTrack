@@ -30,69 +30,53 @@ Customer identifiers in the customer-management screen have been redacted.
 
 ## Tech Stack
 
-- **Backend:** FastAPI, Python, SQLAlchemy, Pydantic
-- **Database:** Existing Microsoft SQL Server schema
-- **Frontend:** Next.js, TypeScript, Tailwind CSS
-- **Architecture style:** router -> service -> repository -> generated SQLAlchemy table metadata
-- **Key rule:** `FleetTrack Backend/app/generated_models/models.py` is generated/read-only
+- **Backend:** FastAPI, Python, SQLAlchemy 2 ORM, Pydantic v2, pyodbc
+- **Database:** the client's existing Balance SQL Server database (233 legacy tables, unchanged apart from one
+  approved column widening)
+- **Frontend:** Next.js, TypeScript
+- **Backend structure:** router -> service -> shared accounting engine -> generated ORM models
 
 ## What Is Implemented
 
-| Area                    | Status      | Notes                                                                  |
-| ----------------------- | ----------- | ---------------------------------------------------------------------- |
-| Authentication          | Implemented | Session-cookie login using existing portal users                       |
-| Customers and suppliers | Implemented | Ledger-backed master data screens and APIs                             |
-| Vehicles and tariffs    | Implemented | Vehicle CRUD, tariff groups, and tariff rates                          |
-| Contracts               | Partial     | Create, view, edit, print, and rental invoice draft support            |
-| Sales invoices          | Partial     | Register, rental drafts, fine/salik/misc/vehicle invoice support areas |
-| Contra vouchers         | Implemented | Immediate accounting effects on save                                   |
-| Payment vouchers        | Implemented | Draft/post/unpost lifecycle with bill allocation                       |
-| Receipt vouchers        | Implemented | Draft/post/unpost lifecycle with bill allocation                       |
-| PDC workflows           | Implemented | Payable, receivable, and clearance flows                               |
-| Bank reconciliation     | Partial     | List bank postings and save statement dates                            |
-| Traffic fines           | Partial     | List/search/add; edit/delete are not yet implemented                   |
-| Purchase invoices       | Partial     | Draft and verified base-currency posting; inventory posting blocked    |
-| Sales quotations        | Partial     | Create/update/delete and approval flag                                 |
-| Vehicle finance         | Partial     | Finance schedule generation and finalize-only posting                  |
+The backend covers what the Balance desktop ERP did on this database: accounting, vouchers, PDCs, sales,
+purchase, inventory, the rental workflow (vehicles, tariffs, contracts, rental billing, check-in, fines, Salik),
+banking, payroll, fixed assets, vehicle finance, reports with PDF / Excel export, print PDFs and email.
+The 15 existing frontend pages are connected; most other features have no page yet.
 
-See [`docs/MVP_STATUS.md`](docs/MVP_STATUS.md) for a more detailed status table.
+Only sign-in has been verified on the live database so far; everything else is tested on an SQLite copy of the
+schema (74 backend tests, 95 frontend smoke steps). Details, gaps and known issues:
+[`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md).
 
 ## Repository Layout
 
 ```text
 FleetTrack/
-├── FleetTrack Backend/       # FastAPI backend
+├── FleetTrack Backend/       # FastAPI backend (see docs/ARCHITECTURE.md)
 │   ├── app/
-│   │   ├── main.py           # App setup and router registration
-│   │   ├── generated_models/ # Generated SQLAlchemy mappings; read-only
-│   │   ├── database/         # DB session setup
-│   │   └── ...               # Feature modules
-│   └── tests/                # Focused backend tests
-├── FleetTrack Frontend/      # Next.js frontend
-│   └── src/app/              # Route screens
-├── docs/                     # Architecture, API, status, setup, feature notes
-└── reference/                # Screenshots and reference material
+│   │   ├── main.py           # app setup, security middleware, health checks
+│   │   ├── api.py            # mounts every module under /api/v1
+│   │   ├── core/             # settings, database, security, errors, mail
+│   │   ├── db/models/        # generated ORM models for all legacy tables (read-only)
+│   │   ├── accounting/       # shared engine: numbering, ledger, bill-by-bill, stock, voucher lifecycle
+│   │   ├── shared/           # privileges, CRUD and document router factories
+│   │   └── modules/          # one folder per business area
+│   ├── tests/                # end-to-end API tests (SQLite)
+│   ├── tools/                # model and API-doc generators, frontend smoke tests
+│   └── Dockerfile, deploy/   # production
+├── FleetTrack Frontend/      # Next.js frontend; pages call src/lib/api.ts
+├── docs/                     # project documentation
+└── reference/                # screenshots and reference material
 ```
 
 ## Quick Start
 
-Backend:
-
 ```bash
 cd "FleetTrack Backend"
-python -m venv venv
-source venv/bin/activate
+python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload
+cp .env.example .env            # set DB_* and SESSION_SECRET; see docs/SETUP.md
+uvicorn app.main:app --reload --port 8000
 ```
-
-Alternatively, after activating the virtual environment, start the backend with the FastAPI CLI:
-
-```bash
-fastapi dev app/main.py
-```
-
-Frontend:
 
 ```bash
 cd "FleetTrack Frontend"
@@ -100,80 +84,25 @@ pnpm install
 pnpm dev
 ```
 
-Default local URLs:
-
 - Frontend: `http://localhost:3000`
 - Backend API docs: `http://127.0.0.1:8000/docs`
 
-Full setup notes are in [`docs/SETUP.md`](docs/SETUP.md).
-
-## API Overview
-
-Important route families:
-
-```text
-/auth
-/customers
-/suppliers
-/vehicles
-/vehicle-tariff-groups
-/contracts
-/sales-invoices
-/rental-invoices
-/contra-vouchers
-/payment-vouchers
-/receipt-vouchers
-/pdc-payables
-/pdc-receivables
-/pdc-clearances
-/bank-reconciliations
-/traffic-fines
-/transaction-documents
-```
-
-Commercial document workflows share `/transaction-documents/{kind}`, where `kind` includes purchase orders, purchase invoices, sales quotations, credit notes, debit notes, and vehicle finance.
-
-See [`docs/API.md`](docs/API.md) for detailed endpoint notes and [`docs/API_MAP.md`](docs/API_MAP.md) for a compact map.
-
-## Architecture
-
-```text
-Browser
-  |
-  v
-Next.js frontend
-  |
-  v
-FastAPI backend
-  |
-  v
-SQLAlchemy Core / generated metadata
-  |
-  v
-Existing MSSQL database
-```
-
-The backend keeps business behavior in service modules, persistence in repository modules, and request validation in Pydantic schemas. The database schema is authoritative; this project does not redesign legacy tables.
-
-Read more in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-
-## Development Notes
-
-- Do not edit `generated_models/models.py` by hand.
-- Do not change existing MSSQL tables to fit the app.
-- Prefer additive APIs and guards over rewriting legacy behavior.
-- Keep write paths transactional and evidence-based.
-- Treat live database writes as controlled tests, not casual development actions.
+Full setup, settings and deployment: [`docs/SETUP.md`](docs/SETUP.md).
 
 ## Documentation
 
-- [`docs/SETUP.md`](docs/SETUP.md) - local setup and environment notes
-- [`docs/API_MAP.md`](docs/API_MAP.md) - compact route/module map
-- [`docs/MVP_STATUS.md`](docs/MVP_STATUS.md) - feature status and known gaps
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) - system architecture
-- [`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md) - detailed implementation audit
-- [`docs/transactions/`](docs/transactions) - transaction-specific notes
+- [`docs/PROJECT.md`](docs/PROJECT.md) - overview and the rental workflow
+- [`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md) - what is built, verified and missing
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) - code layout and where to find things
+- [`docs/FEATURES.md`](docs/FEATURES.md) - what each feature changes in the database
+- [`docs/DATABASE.md`](docs/DATABASE.md) - database rules, fixed ids, table links
+- [`docs/TESTING.md`](docs/TESTING.md) - automated and manual testing
+- [`docs/SETUP.md`](docs/SETUP.md) - setup and deployment
+- [`docs/API.md`](docs/API.md) - every endpoint (generated)
 
-## Current Limitations
+## Development Notes
 
-This is an MVP, not full legacy ERP parity. Some areas are intentionally blocked until verified against real business rules, especially inventory posting, credit-note posting, foreign-currency edge cases, and traffic-fine edit/delete. The current code also still carries legacy configuration risk around database connection settings; production deployment should move all secrets and connection strings into environment-managed configuration.
+- Do not edit `FleetTrack Backend/app/db/models/` by hand; change `tools/generate_models.py` instead.
+- Do not change the SQL Server tables to fit the app.
+- Test writes on a copy of the database, not the live one.
+- After changing routes, regenerate `docs/API.md` with `python tools/generate_api_docs.py`.

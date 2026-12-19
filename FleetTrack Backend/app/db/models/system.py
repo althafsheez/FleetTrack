@@ -297,7 +297,7 @@ class User(Base):
 
     userId: Mapped[int] = mapped_column(LegacyId, primary_key=True, autoincrement=True)
     userName: Mapped[Optional[str]] = mapped_column(String(50))
-    password: Mapped[Optional[str]] = mapped_column(String(50))
+    password: Mapped[Optional[str]] = mapped_column(String(255))
     active: Mapped[Optional[bool]] = mapped_column(Boolean)
     roleId: Mapped[Optional[int]] = mapped_column(LegacyId)
     narration: Mapped[Optional[str]] = mapped_column(String)

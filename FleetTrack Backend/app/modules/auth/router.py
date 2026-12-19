@@ -13,7 +13,7 @@ router = APIRouter(prefix="/auth", tags=["Auth"])
 def _set_session(response: Response, user) -> int:
     s = get_settings()
     response.set_cookie(
-        key=s.session_cookie_name, value=create_session_token(user_id=user.userId, stored_password=user.password),
+        key=s.session_cookie_name, value=create_session_token(user_id=int(user.userId), stored_password=user.password),
         max_age=s.session_ttl_seconds, httponly=True, secure=s.session_cookie_secure,
         samesite=s.session_cookie_samesite, domain=s.session_cookie_domain, path="/",
     )

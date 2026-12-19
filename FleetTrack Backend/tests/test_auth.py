@@ -66,3 +66,17 @@ def test_cors_origins_accept_comma_separated_env(monkeypatch):
     from app.core.config import Settings
     monkeypatch.setenv("CORS_ORIGINS", "http://localhost:3000, https://app.example.com")
     assert Settings().cors_origins == ["http://localhost:3000", "https://app.example.com"]
+
+
+def test_sql_server_numeric_user_id_in_session():
+    from decimal import Decimal
+
+    from fastapi import Response
+
+    from app.core.security import decode_session_token
+    from app.modules.auth.router import _set_session
+
+    response = Response()
+    _set_session(response, User(userId=Decimal("123456789012345678")))
+    token = response.headers["set-cookie"].split(";", 1)[0].split("=", 1)[1]
+    assert decode_session_token(token)["sub"] == 123456789012345678

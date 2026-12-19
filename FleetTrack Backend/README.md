@@ -1,7 +1,9 @@
 # Balance ERP Backend (FastAPI)
 
 Web backend replacing the Balance WinForms desktop ERP (Open Miracle fork for UAE car rental).
-Runs on the **existing legacy SQL Server database**: same `tbl_*` / `VT_*` tables, no schema changes.
+Runs on the **existing legacy SQL Server database**: same `tbl_*` / `VT_*` tables.
+Web authentication requires `dbo.tbl_User.password` to be `VARCHAR(255) NULL` for PBKDF2 hashes.
+The legacy 50-character password procedures are incompatible with these hashes. Use the web API for account changes.
 
 > **Status: work in progress (~65%).** Done and tested: core, session auth, admin, accounts,
 > vouchers, sales, purchase, inventory. Still to build: payroll, fleet, bank reconciliation,

@@ -23,6 +23,7 @@ LEDGER_REFERENCES = [
     m.PurchaseMaster.purchaseAccount, m.PDCPayableMaster.ledgerId, m.PDCReceivableMaster.ledgerId,
     m.CreditNoteDetails.ledgerId, m.DebitNoteDetails.ledgerId, m.SalesQuotationMaster.ledgerId,
     m.PurchaseOrderMaster.ledgerId, m.DeliveryNoteMaster.ledgerId,
+    m.VtContractMaster.CustomerId,  # rental contracts (fleet)
 ]
 
 

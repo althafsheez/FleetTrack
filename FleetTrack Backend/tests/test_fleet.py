@@ -160,3 +160,12 @@ def test_vehicle_on_a_contract_cannot_be_deleted(client):
     _contract(client, vid, _customer(client), ContractType=1, IsAdvanceInvoice=False, initialRentalInvoice=None,
               ContractExpectedEndDate=f"{YEAR}-02-12T09:00:00")
     assert client.delete(f"{API}/vehicles/{vid}").status_code == 409
+
+
+def test_customer_with_contract_cannot_be_deleted(client):
+    vid = _vehicle(client)["VehicleId"]
+    cust = _customer(client)
+    _contract(client, vid, cust, ContractType=1, IsAdvanceInvoice=False, initialRentalInvoice=None)
+    r = client.delete(f"{API}/customers/{cust}")
+    assert r.status_code == 409, r.text
+    assert client.get(f"{API}/customers/{cust}").status_code == 200

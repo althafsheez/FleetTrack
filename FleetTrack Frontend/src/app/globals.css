@@ -100,3 +100,5 @@
 .cu-customer-register .cu-table-wrap::-webkit-scrollbar-track{background:#f4f6f9;border-radius:10px}
 .cu-customer-register .cu-table-wrap::-webkit-scrollbar-thumb{background:#b3becd;border:3px solid #f4f6f9;border-radius:10px}
 .cu-customer-register .cu-table-wrap::-webkit-scrollbar-thumb:hover{background:#8797ab}
+.cu-action-menu .cu-action-delete:not(:disabled){color:#b42318}.cu-action-menu .cu-action-delete:not(:disabled):hover{background:#fef3f2;color:#b42318}
+.tf-detail-actions{display:flex;gap:8px;align-items:center}.tf-delete{padding:8px 14px;border:1px solid #fda29b;border-radius:6px;background:#fff;color:#b42318;font-weight:600;cursor:pointer}.tf-delete:hover{background:#fef3f2}

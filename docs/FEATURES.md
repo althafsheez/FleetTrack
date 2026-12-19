@@ -4,6 +4,14 @@ For each feature: the endpoints (full list in [API.md](API.md)), the tables writ
 entries. Rules marked **to confirm** were taken from the desktop forms or chosen sensibly, but still need the
 client's confirmation. Ledger and group numbers refer to the fixed ids in [DATABASE.md](DATABASE.md#fixed-ids).
 
+## Who can delete
+
+As in the desktop app, a delete needs the role privilege for that screen in `tbl_Privilege` (for example
+`frmCustomer` / `Delete`). The admin role (1) has every privilege. The backend checks on every request. The
+customers, vehicles and tariffs pages show the Delete button only to users who have it (`canDo()` in
+`api.ts`). The desktop app had no delete for vehicles or contracts; the web app adds vehicle delete for roles
+with the privilege, and contracts still have none (close them with check-in instead).
+
 ## How every voucher and invoice behaves
 
 All vouchers and invoices go through `accounting/documents.py`, so these rules apply to every type below.
@@ -26,7 +34,7 @@ All vouchers and invoices go through `accounting/documents.py`, so these rules a
 | **Customer** add/edit | `tbl_AccountLedger` (group 26 Sundry Debtors) | No separate customer table. |
 | … with opening balance | + `tbl_LedgerPosting`: one-sided row, voucher type 1, `voucherNo` = ledgerId, dated the first day of the financial year | Editing rewrites it; balance 0 removes it. |
 | … with Bill-by-Bill | + `tbl_PartyBalance`: `referenceType = 'New'`, the credit period | Unticking removes it. Editing is refused once a receipt is matched against it. |
-| Customer delete | Removes the ledger and its opening rows | Refused if the customer has any transaction. Does **not** check contracts yet (known issue). |
+| Customer delete | Removes the ledger and its opening rows | Refused if the customer has any transaction or rental contract. |
 | **Supplier** | Same as customer, group 22 Sundry Creditors | |
 | **Ledger** (any account) | Same, any group | Default ledgers cannot be deleted or moved. |
 | **Tax** | `tbl_Tax` + a ledger of the same name in group 20 Duties & Taxes | |

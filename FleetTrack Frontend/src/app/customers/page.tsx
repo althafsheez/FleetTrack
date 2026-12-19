@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
-import { createCustomer, getCurrentUser, getCustomersPage, logout, searchCustomersPage, updateCustomer, type AuthenticatedUser, type CustomerPayload, type CustomerRecord } from "@/lib/api";
+import { canDo, createCustomer, deleteCustomer, getCurrentUser, getCustomersPage, logout, searchCustomersPage, updateCustomer, type AuthenticatedUser, type CustomerPayload, type CustomerRecord } from "@/lib/api";
 import { FleetSidebar } from "@/components/fleet-sidebar";
 
 type Customer = {
@@ -117,6 +117,20 @@ export default function CustomersPage() {
     finally { setLoadingCustomers(false); }
   }
   function open(customer: Customer, mode: "view" | "edit") { setSelected(customer); setDrawer(mode); }
+  const canDelete = canDo(user, "frmCustomer", "Delete");
+  async function removeCustomer(customer: Customer) {
+    setActionMenu(null);
+    if (!customer.apiId) return;
+    if (!window.confirm(`Delete customer ${customer.name}? This cannot be undone. Customers with invoices, receipts or contracts cannot be deleted.`)) return;
+    setLoadingCustomers(true); setCustomerError(null);
+    try {
+      await deleteCustomer(customer.apiId);
+      await loadPage(customers.length === 1 && offset > 0 ? Math.max(0, offset - pageSize) : offset);
+    } catch (error) {
+      setCustomerError(error instanceof Error ? error.message : "The customer could not be deleted.");
+      setLoadingCustomers(false);
+    }
+  }
   if (checking) return <main className="ft-loading">Checking your FleetTrack session…</main>;
   if (!user) return null;
 
@@ -137,7 +151,7 @@ export default function CustomersPage() {
         <section className="cu-table-card cu-customer-register"><div className="cu-table-wrap"><table><colgroup><col style={{width:96}} /><col /><col style={{width:154}} /><col style={{width:159}} /><col style={{width:179}} /><col style={{width:173}} /><col style={{width:153}} /><col style={{width:100}} /></colgroup><thead><tr><th aria-sort={order === "asc" ? "ascending" : "descending"}><button className="cu-sort-serial" type="button" disabled={loadingCustomers} onClick={() => void loadPage(0, Boolean(nameQuery.trim() || mobileQuery.trim()), pageSize, order === "asc" ? "desc" : "asc")}>Sl. No. <span aria-hidden="true">{order === "asc" ? "↑" : "↓"}</span><span className="cu-sr-only">, sorted {order === "asc" ? "ascending; select for descending" : "descending; select for ascending"}</span></button></th><th>Customer name</th><th>Nationality</th><th>Type</th><th>Mobile</th><th>Emirate</th><th>ID expiry</th><th className="cu-actions-heading"><span>Actions</span></th></tr></thead><tbody>{visibleCustomers.map((customer, index) => <tr key={customer.id}><td>{order === "asc" ? offset + index + 1 : totalCustomers - offset - index}</td><td><b>{customer.name}</b></td><td>{customer.raw?.Nationality || "—"}</td><td>{customer.corporate ? "Corporate" : "Individual"}</td><td>{customer.mobile}</td><td>{customer.emirate}</td><td>{customer.expiry}</td><td><button data-customer-actions className="cu-action-trigger" aria-label={`Actions for ${customer.name}`} aria-expanded={actionMenu?.customer.id === customer.id} aria-haspopup="menu" onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); setActionMenu(actionMenu?.customer.id === customer.id ? null : { customer, top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 150)), right: Math.max(8, window.innerWidth - rect.right) }); }} type="button">•••</button></td></tr>)}</tbody></table>{!loadingCustomers && !visibleCustomers.length && <p className="cu-empty">No customers found.</p>}</div><footer className="cu-pagination"><div className="cu-page-controls"><span>{visibleCustomers.length ? offset + 1 : 0}–{visibleCustomers.length ? offset + visibleCustomers.length : 0} of {totalCustomers}</span><button aria-label="Previous page" disabled={offset === 0 || loadingCustomers} onClick={() => void loadPage(Math.max(0, offset - pageSize))} type="button">‹</button>{pageNumbers.map((page) => <button aria-current={page === currentPage ? "page" : undefined} className={page === currentPage ? "cu-page-active" : ""} disabled={loadingCustomers || page === currentPage} key={page} onClick={() => void loadPage((page - 1) * pageSize)} type="button">{page}</button>)}<button aria-label="Next page" disabled={offset + pageSize >= totalCustomers || loadingCustomers} onClick={() => void loadPage(offset + pageSize)} type="button">›</button></div></footer></section>
       </main>
     </div>
-    {actionMenu && createPortal(<div data-customer-actions className="cu-action-menu" role="menu" style={{ top: actionMenu.top, right: actionMenu.right }}><button role="menuitem" onClick={() => { open(actionMenu.customer, "view"); setActionMenu(null); }} type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg> View Customer</button><button role="menuitem" onClick={() => { open(actionMenu.customer, "edit"); setActionMenu(null); }} type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 20 4-.8L20 7.2 16.8 4 4.8 16Z M14.8 6l3.2 3.2"/></svg> Edit Customer</button><button className="cu-action-delete" role="menuitem" disabled title="Delete is unavailable" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg> Delete Customer</button></div>, document.body)}
+    {actionMenu && createPortal(<div data-customer-actions className="cu-action-menu" role="menu" style={{ top: actionMenu.top, right: actionMenu.right }}><button role="menuitem" onClick={() => { open(actionMenu.customer, "view"); setActionMenu(null); }} type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg> View Customer</button><button role="menuitem" onClick={() => { open(actionMenu.customer, "edit"); setActionMenu(null); }} type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 20 4-.8L20 7.2 16.8 4 4.8 16Z M14.8 6l3.2 3.2"/></svg> Edit Customer</button><button className="cu-action-delete" role="menuitem" disabled={!canDelete} title={canDelete ? "Delete this customer" : "Your role does not have the Delete privilege for customers"} onClick={() => void removeCustomer(actionMenu.customer)} type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg> Delete Customer</button></div>, document.body)}
     {drawer && <CustomerDrawer customer={selected} mode={drawer} onClose={() => setDrawer(null)} onEdit={() => setDrawer("edit")} onSaved={() => { setDrawer(null); void loadPage(offset); }} />}
   </div>;
 }

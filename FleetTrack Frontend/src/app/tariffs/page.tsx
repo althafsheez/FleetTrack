@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createTariffGroup, getCurrentUser, getTariffGroup, getTariffGroups, logout, updateTariffGroup, type AuthenticatedUser, type TariffGroup, type TariffRates } from "@/lib/api";
+import { canDo, createTariffGroup, deleteTariffGroup, getCurrentUser, getTariffGroup, getTariffGroups, logout, updateTariffGroup, type AuthenticatedUser, type TariffGroup, type TariffRates } from "@/lib/api";
 import { FleetSidebar } from "@/components/fleet-sidebar";
 
 const sections: { title: string; fields: [keyof TariffRates, string][] }[] = [
@@ -140,6 +140,17 @@ export default function TariffsPage() {
     }
   }
 
+  const canDelete = canDo(user, "frmTariffGroup", "Delete");
+  async function removeTariff(tariff: TariffRates) {
+    if (!window.confirm(`Delete tariff group “${tariff.TariffGroupName}”? This cannot be undone. Groups used by a vehicle cannot be deleted.`)) return;
+    setError(null); setNotice(null);
+    try {
+      await deleteTariffGroup(tariff.TariffGroupId);
+      setNotice(`Tariff group “${tariff.TariffGroupName}” deleted.`);
+      await load(query);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Tariff group could not be deleted."); }
+  }
+
   if (!user) return <main className="ft-loading">Loading FleetTrack tariffs…</main>;
 
   return <div className="cu-app"><FleetSidebar /><div className="cu-frame">
@@ -149,14 +160,14 @@ export default function TariffsPage() {
       {error && <p className="cu-api-error">{error}</p>}{notice && <p className="tf-notice">{notice}</p>}
       <div className="tf-workspace">
         <aside className="tf-groups"><div className="tf-group-tools"><b>Tariff Groups</b><div><input onChange={(event) => setQuery(event.target.value)} placeholder="Search tariff groups…" value={query} /><button onClick={() => { void load(query, undefined, true); }} type="button">Search</button></div></div><div className="tf-group-list">{loading ? <p>Loading tariff groups…</p> : visibleGroups.map((group) => <div className={selected?.TariffGroupId === group.TariffGroupId ? "tf-selected" : ""} key={group.TariffGroupId}><button onClick={() => { void select(group.TariffGroupId); }} type="button"><b>{group.TariffGroupName}</b><small>Group ID {group.TariffGroupId}</small></button><button className="tf-edit-row" onClick={() => { void startEdit(group.TariffGroupId); }} type="button">Edit</button></div>)}</div><footer className="tf-group-footer"><span>{groups.length} matching group{groups.length === 1 ? "" : "s"}</span>{totalPages > 1 && <div><button disabled={page === 1} onClick={() => setPage((current) => current - 1)} type="button">Previous</button>{Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNumber) => <button aria-label={`Page ${pageNumber}`} className={pageNumber === page ? "tf-page-active" : ""} key={pageNumber} onClick={() => setPage(pageNumber)} type="button">{pageNumber}</button>)}<button disabled={page === totalPages} onClick={() => setPage((current) => current + 1)} type="button">Next</button></div>}</footer></aside>
-        <section className="tf-detail">{selected ? <TariffDetail tariff={selected} onEdit={() => { void startEdit(); }} /> : <div className="tf-empty">Select a tariff group to view its details.</div>}</section>
+        <section className="tf-detail">{selected ? <TariffDetail tariff={selected} onEdit={() => { void startEdit(); }} onDelete={canDelete ? () => { void removeTariff(selected); } : undefined} /> : <div className="tf-empty">Select a tariff group to view its details.</div>}</section>
       </div>
     </main>
   </div>{drawer && draft && <TariffDrawer key={`${drawer}-${draft.TariffGroupId}`} mode={drawer} saving={saving} tariff={draft} onClose={closeDrawer} onSave={save} />}</div>;
 }
 
-function TariffDetail({ tariff, onEdit }: { tariff: TariffRates; onEdit: () => void }) {
-  return <div className="tf-detail-view"><header><div><small>TARIFF GROUP DETAIL</small><h2>{tariff.TariffGroupName}<em>Group ID {tariff.TariffGroupId}</em></h2></div><button className="cu-primary" onClick={onEdit} type="button">Edit Tariff</button></header><div className="tf-rates tf-readonly">{sections.map((section, index) => <section key={section.title}><h3>{index + 1}. {section.title}</h3><div>{section.fields.map(([field, label]) => <p key={String(field)}><small>{label}</small><b>{String(tariff[field] ?? "0.00")}</b></p>)}</div></section>)}</div></div>;
+function TariffDetail({ tariff, onEdit, onDelete }: { tariff: TariffRates; onEdit: () => void; onDelete?: () => void }) {
+  return <div className="tf-detail-view"><header><div><small>TARIFF GROUP DETAIL</small><h2>{tariff.TariffGroupName}<em>Group ID {tariff.TariffGroupId}</em></h2></div><div className="tf-detail-actions">{onDelete && <button className="tf-delete" onClick={onDelete} type="button">Delete</button>}<button className="cu-primary" onClick={onEdit} type="button">Edit Tariff</button></div></header><div className="tf-rates tf-readonly">{sections.map((section, index) => <section key={section.title}><h3>{index + 1}. {section.title}</h3><div>{section.fields.map(([field, label]) => <p key={String(field)}><small>{label}</small><b>{String(tariff[field] ?? "0.00")}</b></p>)}</div></section>)}</div></div>;
 }
 
 function TariffDrawer({ tariff, mode, saving, onClose, onSave }: { tariff: TariffRates; mode: "create" | "edit"; saving: boolean; onClose: () => void; onSave: (form: HTMLFormElement) => Promise<void> }) {

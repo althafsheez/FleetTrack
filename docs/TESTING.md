@@ -5,7 +5,7 @@
 ```bash
 cd "FleetTrack Backend"
 source venv/bin/activate
-pytest -q                 # about 2 minutes; last result: 74 passed
+pytest -q                 # about 2 minutes; last result: 75 passed
 pytest tests/test_payroll.py -q     # one area
 ```
 
@@ -39,6 +39,7 @@ cd tools/frontend-smoke
 export NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
 npx tsx smoke.mts "../../../FleetTrack Frontend/src/lib/api.ts"   # vouchers, customers: 46 steps
 npx tsx fleet.mts "../../../FleetTrack Frontend/src/lib/api.ts"   # vehicles, tariffs, contracts, rental: 49 steps
+npx tsx delete.mts "../../../FleetTrack Frontend/src/lib/api.ts"  # role-based delete: 7 steps
 ```
 
 Every line prints PASS or FAIL. Run each script once per fresh database: a second run fails on "already
@@ -67,8 +68,8 @@ You can see the hidden effects in two ways:
 
 ### Example: customers page
 
-The page has list, search (name / mobile), sort, add, view and edit. Delete is greyed out on the page; test it
-from `/docs`.
+The page has list, search (name / mobile), sort, add, view, edit and delete. Delete is enabled only for users
+whose role has the `frmCustomer` / `Delete` privilege (admins always).
 
 Watch these after every save:
 
@@ -89,7 +90,8 @@ SELECT partyBalanceId, referenceType, voucherNo, againstVoucherNo, debit, credit
 | 6 | Add the same name again | Error; still one ledger |
 | 7 | Search, sort, view | Matches the database; nothing written |
 | 8 | Opening 5000 Dr + Bill-by-Bill, then a receipt of 2000 against that bill | + party balance `Against`, credit 2000; editing the opening balance is now refused |
-| 9 | `DELETE /api/v1/customers/{id}` in `/docs` | Refused ("has transactions"); delete the receipt first, then it works and all rows are gone |
+| 9 | **•••** → **Delete Customer** | Refused ("has transactions"); delete the receipt first, then it works and all rows are gone |
+| 10 | Sign in as a user whose role has no Delete privilege | Delete Customer is greyed out |
 
 Use the same method for other pages: do one action, compare the tables with [FEATURES.md](FEATURES.md),
 then do the next.

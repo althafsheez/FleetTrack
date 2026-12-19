@@ -7,7 +7,8 @@ Last updated: 19 Dec 2026, branch `balance-erp-backend`.
 - **Backend:** feature-complete for everything the client's database supports, apart from the gaps listed
   below. 542 endpoints ([API.md](API.md)).
 - **Frontend:** the 15 pages that existed before are connected to the new backend. Most backend features
-  have no page yet.
+  have no page yet. Customers, vehicles and tariffs can be deleted from their pages by users whose role has
+  the Delete privilege (admins always).
 - **Verified on the live SQL Server:** sign-in only (login, current user, customer list, logout), done by the
   user's own Claude Code session after the password column was widened. **Everything else is UNKNOWN on the
   live database** and has only run against an SQLite copy of the schema.
@@ -16,11 +17,12 @@ Last updated: 19 Dec 2026, branch `balance-erp-backend`.
 
 | Check | Result |
 |---|---|
-| Backend test suite (`pytest`, in-memory SQLite copy of the schema) | 74 passed |
+| Backend test suite (`pytest`, in-memory SQLite copy of the schema) | 75 passed |
 | Frontend `api.ts` voucher smoke test against a running backend (`smoke.mts`) | 46 / 46 steps passed |
 | Frontend `api.ts` fleet smoke test against a running backend (`fleet.mts`) | 49 / 49 steps passed |
+| Role-based delete through `api.ts` (`delete.mts`: admin deletes, a role without Delete is refused) | 7 / 7 passed |
 | Frontend `tsc --noEmit` | 0 errors |
-| Frontend `next build` | passed (last run when `api.ts` changed) |
+| Frontend `next build` | passed |
 | Docker image build | UNKNOWN: no Docker daemon in the build environment |
 | Live SQL Server, beyond sign-in | UNKNOWN |
 | Click-through in a browser | done by the user for the customers page; other pages UNKNOWN |
@@ -69,15 +71,12 @@ selection, database connection, copy data, menu customisation, popups) are not n
 
 ## Known issues
 
-1. Deleting a customer does not check rental contracts. A customer with a contract but no invoice or receipt
-   yet could be deleted. (`LEDGER_REFERENCES` in `app/modules/accounts/service.py` lacks
-   `VtContractMaster.CustomerId`.)
-2. Credit card types, emirates, nationalities and payment modes can be created, edited and deleted by any
+1. Credit card types, emirates, nationalities and payment modes can be created, edited and deleted by any
    signed-in user (no privilege form set).
-3. A few summary endpoints (calculations, previews, reports) return money as JSON numbers; typed endpoints
+2. A few summary endpoints (calculations, previews, reports) return money as JSON numbers; typed endpoints
    return text such as `"100.00"`. Kept as-is because the rental invoice page reads the numbers.
-4. All deletes are hard deletes; see [DATABASE.md](DATABASE.md#deleting).
-5. The customers page shows emirates as numbers (`Emirate #1`) and the form offers 1–7 instead of names.
+3. All deletes are hard deletes; see [DATABASE.md](DATABASE.md#deleting).
+4. The customers page shows emirates as numbers (`Emirate #1`) and the form offers 1–7 instead of names.
 
 ## To confirm with the client / on the live database
 

@@ -4,7 +4,9 @@ Rules (from the desktop forms; confirm where marked):
 - A package's total = additions - deductions (tbl_PayHead.type "Addition" / "Deduction").
 - An employee's package for a month is the one set for that month (tbl_MonthlySalary), else their default.
 - Loss of pay = package / days in month x absent days ("Absent" = 1 day, "Half Day" = 0.5). [confirm]
-- Daily-wage employees (salaryType "Daily") earn dailyWage x days present. [confirm]
+- Absences on a holiday (tbl_Holiday) are not loss of pay.
+- Daily-wage employees (salaryType "Daily") are paid through the daily salary voucher, not the monthly one:
+  dailyWage for "Present", half for "Half Day", nothing for "Absent". [confirm]
 - Advances given for a salary month are recovered from that month's salary.
 - Advance payment posts Salary Advance Dr / cash-bank Cr; the salary voucher posts Salary Dr (gross earned),
   Salary Advance Cr (recovered) and cash-bank Cr (net paid).
@@ -120,18 +122,28 @@ def attendance_on(db, on: datetime) -> dict:
     return {"date": day, "narration": master.narration if master else None, "entries": entries}
 
 
+def holidays_between(db, start: datetime, end: datetime) -> set:
+    return {h.date.date() for h in db.scalars(select(m.Holiday).where(m.Holiday.date >= start, m.Holiday.date <= end))
+            if h.date}
+
+
+def is_daily(emp) -> bool:
+    return (emp.salaryType or "").strip().lower() == "daily"
+
+
 def attendance_summary(db, month: datetime) -> dict[int, dict]:
+    holidays = holidays_between(db, month_start(month), month_end(month))
     rows = db.execute(
-        select(m.DailyAttendanceDetails.employeeId, m.DailyAttendanceDetails.status, func.count())
+        select(m.DailyAttendanceDetails.employeeId, m.DailyAttendanceDetails.status, m.DailyAttendanceMaster.date)
         .join(m.DailyAttendanceMaster, m.DailyAttendanceMaster.dailyAttendanceMasterId == m.DailyAttendanceDetails.dailyAttendanceMasterId)
-        .where(m.DailyAttendanceMaster.date >= month_start(month), m.DailyAttendanceMaster.date <= month_end(month))
-        .group_by(m.DailyAttendanceDetails.employeeId, m.DailyAttendanceDetails.status))
+        .where(m.DailyAttendanceMaster.date >= month_start(month), m.DailyAttendanceMaster.date <= month_end(month)))
     out: dict[int, dict] = defaultdict(lambda: {"present": ZERO, "absentDays": ZERO, "marked": 0})
-    for emp, status, count in rows:
+    for emp, status, on in rows:
         weight = STATUSES.get(status, Decimal(0))
-        out[emp]["absentDays"] += weight * count
-        out[emp]["present"] += (Decimal(1) - weight) * count
-        out[emp]["marked"] += count
+        if on.date() not in holidays:
+            out[emp]["absentDays"] += weight
+        out[emp]["present"] += Decimal(1) - weight
+        out[emp]["marked"] += 1
     return out
 
 
@@ -180,15 +192,14 @@ def calculate(db, month: datetime, *, exclude_voucher_id: int | None = None) -> 
     for emp in db.scalars(select(m.Employee).where(m.Employee.isActive.is_not(False)).order_by(m.Employee.employeeName)):
         if emp.joiningDate and emp.joiningDate > end or emp.terminationDate and emp.terminationDate < start:
             continue
+        if is_daily(emp):
+            continue
         att = attendance.get(emp.employeeId, {"present": ZERO, "absentDays": ZERO, "marked": 0})
-        if (emp.salaryType or "").lower() == "daily":
-            salary, lop, package_name = round2(d(emp.dailyWage) * att["present"]), ZERO, "Daily wage"
-        else:
-            pkg = packages.get(chosen.get(emp.employeeId) or emp.defaultPackageId)
-            if pkg is None:
-                continue
-            salary, package_name = d(pkg.totalAmount), pkg.salaryPackageName
-            lop = round2(salary / days * att["absentDays"])
+        pkg = packages.get(chosen.get(emp.employeeId) or emp.defaultPackageId)
+        if pkg is None:
+            continue
+        salary, package_name = d(pkg.totalAmount), pkg.salaryPackageName
+        lop = round2(salary / days * att["absentDays"])
         b, ded = bonus[emp.employeeId]
         adv = advances[emp.employeeId]
         net = salary + b - ded - lop - adv
@@ -250,8 +261,11 @@ class SalaryVoucherService(DocumentService):
         if len(ids) != len(set(ids)):
             raise BusinessRuleError("An employee can appear only once in a salary voucher")
         for emp_id in ids:
-            if db.get(m.Employee, emp_id) is None:
+            emp = db.get(m.Employee, emp_id)
+            if emp is None:
                 raise NotFound(f"Employee {emp_id} not found")
+            if is_daily(emp):
+                raise BusinessRuleError(f"{emp.employeeName} is on a daily wage; use the daily salary voucher")
         already = paid_employees(db, p.month, exclude_voucher_id=master_id) & set(ids)
         if already:
             raise Conflict(f"Salary for {p.month:%B %Y} is already paid to employee(s) {sorted(already)}")
@@ -264,5 +278,68 @@ class SalaryVoucherService(DocumentService):
                           cr(master.ledgerId, master.totalAmount)])
 
 
+# ------------------------------------------------------------------ daily wages
+def calculate_daily(db, on: datetime, *, exclude_voucher_id: int | None = None) -> list[dict]:
+    day = datetime(on.year, on.month, on.day)
+    att = {x.employeeId: x.status for x in db.scalars(
+        select(m.DailyAttendanceDetails).join(m.DailyAttendanceMaster, m.DailyAttendanceMaster.dailyAttendanceMasterId
+                                              == m.DailyAttendanceDetails.dailyAttendanceMasterId)
+        .where(m.DailyAttendanceMaster.date == day))}
+    paid = daily_paid(db, day, exclude_voucher_id=exclude_voucher_id)
+    holiday = day.date() in holidays_between(db, day, day + timedelta(days=1) - timedelta(seconds=1))
+    rows = []
+    for emp in db.scalars(select(m.Employee).where(m.Employee.isActive.is_not(False)).order_by(m.Employee.employeeName)):
+        if not is_daily(emp):
+            continue
+        status = att.get(emp.employeeId)
+        share = Decimal(1) - STATUSES[status] if status in STATUSES else ZERO
+        rows.append({"employeeId": emp.employeeId, "employeeCode": emp.employeeCode, "employeeName": emp.employeeName,
+                     "attendance": status, "dailyWage": d(emp.dailyWage), "wage": round2(d(emp.dailyWage) * share),
+                     "holiday": holiday, "alreadyPaid": emp.employeeId in paid})
+    return rows
+
+
+def daily_paid(db, day: datetime, *, exclude_voucher_id: int | None = None) -> set[int]:
+    vm, vd = m.DailySalaryVoucherMaster, m.DailySalaryVoucherDetails
+    start = datetime(day.year, day.month, day.day)
+    stmt = select(vd.employeeId).join(vm, vm.dailySalaryVoucherMasterId == vd.dailySalaryVoucherMasterId).where(
+        vm.salaryDate >= start, vm.salaryDate < start + timedelta(days=1))
+    if exclude_voucher_id:
+        stmt = stmt.where(vm.dailySalaryVoucherMasterId != exclude_voucher_id)
+    return set(db.scalars(stmt))
+
+
+class DailySalaryVoucherService(DocumentService):
+    master, detail, detail_fk = m.DailySalaryVoucherMaster, m.DailySalaryVoucherDetails, "dailySalaryVoucherMasterId"
+    type_of_voucher, label = TypeOfVoucher.DAILY_SALARY, "Daily salary voucher"
+
+    def master_values(self, db, p):
+        assert_cash_or_bank(db, p.ledgerId)
+        day = datetime(p.salaryDate.year, p.salaryDate.month, p.salaryDate.day)
+        return {"date": p.date, "ledgerId": p.ledgerId, "salaryDate": day,
+                "totalAmount": q(sum((l.wage for l in p.lines), ZERO)), "narration": p.narration or ""}
+
+    def detail_values(self, db, p):
+        return [{"employeeId": l.employeeId, "wage": q(l.wage), "status": "Paid", "extra1": "", "extra2": ""} for l in p.lines]
+
+    def validate(self, db, p, values, details, master_id=None):
+        ids = [l.employeeId for l in p.lines]
+        if len(ids) != len(set(ids)):
+            raise BusinessRuleError("An employee can appear only once in a daily salary voucher")
+        for emp_id in ids:
+            emp = db.get(m.Employee, emp_id)
+            if emp is None:
+                raise NotFound(f"Employee {emp_id} not found")
+            if not is_daily(emp):
+                raise BusinessRuleError(f"{emp.employeeName} is on a monthly salary; use the monthly salary voucher")
+        already = daily_paid(db, p.salaryDate, exclude_voucher_id=master_id) & set(ids)
+        if already:
+            raise Conflict(f"Wages for {p.salaryDate:%d/%m/%Y} are already paid to employee(s) {sorted(already)}")
+
+    def apply(self, db, master, details, ref, allocations):
+        gl.post(db, ref, [dr(get_legacy_ids().ledger_salary, master.totalAmount), cr(master.ledgerId, master.totalAmount)])
+
+
+daily_salary_voucher = DailySalaryVoucherService()
 advance_payment = AdvancePaymentService()
 salary_voucher = SalaryVoucherService()

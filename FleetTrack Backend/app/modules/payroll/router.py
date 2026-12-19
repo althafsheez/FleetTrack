@@ -7,7 +7,10 @@ from fastapi.responses import Response
 from pydantic import Field
 from sqlalchemy import func, select
 
-from app.core.exceptions import Conflict, NotFound
+from pydantic import EmailStr
+
+from app.core.exceptions import BusinessRuleError, Conflict, NotFound
+from app.core.mail import send_mail
 from app.db import models as m
 from app.modules.prints.render import PrintDoc, render
 from app.modules.prints.words import amount_in_words
@@ -82,6 +85,21 @@ class SalaryVoucherIn(APIModel):
     ledgerId: int = Field(description="Cash or bank account paid from")
     narration: str | None = None
     lines: list[SalaryLine] = Field(min_length=1)
+
+
+class DailyLine(APIModel):
+    employeeId: int
+    wage: Decimal = Field(gt=0)
+
+
+class DailySalaryVoucherIn(APIModel):
+    voucherTypeId: int
+    voucherNo: str | None = None
+    date: datetime
+    salaryDate: datetime = Field(description="The working day being paid for")
+    ledgerId: int = Field(description="Cash or bank account paid from")
+    narration: str | None = None
+    lines: list[DailyLine] = Field(min_length=1)
 
 
 # ------------------------------------------------------------------ employees and bonus/deduction (CRUD)
@@ -176,6 +194,12 @@ def calculate(month: datetime, db: DbSession):
     return s.calculate(db, month)
 
 
+@attendance.get("/daily-salary-vouchers/calculate", dependencies=[require_privilege("frmDailySalaryVoucher", "View")],
+                summary="Daily-wage employees and the wage due for a day from its attendance")
+def calculate_daily(date: datetime, db: DbSession):
+    return s.calculate_daily(db, date)
+
+
 def _payslip(db, voucher_id: int, employee_id: int) -> bytes:
     voucher = db.get(m.SalaryVoucherMaster, voucher_id)
     line = db.scalar(select(m.SalaryVoucherDetails).where(m.SalaryVoucherDetails.salaryVoucherMasterId == voucher_id,
@@ -204,9 +228,31 @@ def payslip(voucher_id: int, employee_id: int, db: DbSession):
                     headers={"Content-Disposition": f'inline; filename="payslip-{voucher_id}-{employee_id}.pdf"'})
 
 
+class PayslipEmailIn(APIModel):
+    to: list[EmailStr] = Field([], max_length=5, description="Defaults to the employee's email")
+    message: str = Field("Please find your payslip attached.", max_length=5000)
+
+
+@attendance.post("/salary-vouchers/{voucher_id}/payslips/{employee_id}/email",
+                 dependencies=[require_privilege("frmMonthlySalaryVoucher", "View")])
+def email_payslip(voucher_id: int, employee_id: int, body: PayslipEmailIn, db: DbSession):
+    pdf = _payslip(db, voucher_id, employee_id)
+    emp = db.get(m.Employee, employee_id)
+    to = list(body.to) or ([emp.email] if emp and emp.email else [])
+    if not to:
+        raise BusinessRuleError("The employee has no email address; give one in 'to'")
+    voucher = db.get(m.SalaryVoucherMaster, voucher_id)
+    send_mail(to, f"Payslip {voucher.month:%B %Y}", body.message,
+              attachments=[(f"payslip-{voucher.month:%Y-%m}-{emp.employeeCode or employee_id}.pdf", pdf)])
+    return {"sent": True, "to": to}
+
+
 router.include_router(packages)
 router.include_router(attendance)
 router.include_router(build_document_router(s.advance_payment, prefix="/advance-payments", tag="Payroll: Advance payments",
                                             form_name="frmAdvancePayment", body_model=AdvanceIn))
+router.include_router(build_document_router(s.daily_salary_voucher, prefix="/daily-salary-vouchers",
+                                            tag="Payroll: Daily salary vouchers", form_name="frmDailySalaryVoucher",
+                                            body_model=DailySalaryVoucherIn))
 router.include_router(build_document_router(s.salary_voucher, prefix="/salary-vouchers", tag="Payroll: Salary vouchers",
                                             form_name="frmMonthlySalaryVoucher", body_model=SalaryVoucherIn))

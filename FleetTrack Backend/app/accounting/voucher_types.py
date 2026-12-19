@@ -29,6 +29,7 @@ class TypeOfVoucher:
     PHYSICAL_STOCK = "Physical Stock"
     ADVANCE_PAYMENT = "Advance Payment"
     MONTHLY_SALARY = "Monthly Salary Voucher"
+    DAILY_SALARY = "Daily Salary Voucher"
 
 
 def get_voucher_type(db: Session, voucher_type_id: int, expected: str | None = None) -> VoucherType:

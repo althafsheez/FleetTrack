@@ -386,6 +386,16 @@ SERVICE = m.VtVehicleServiceHeader.__table__
 SERVICE_ITEMS = m.VtVehicleServiceDetails.__table__
 VEHICLE = m.VtVehVehicleMaster.__table__
 
+# Part tables filled from the service form: (body field, model, total = qty x price columns)
+PARTS = {
+    "tyres": (m.VtVehicleTyreServiceDtls, "TyreQty", "TyreUnitPrice"),
+    "batteries": (m.VtVehicleBatteryServiceDtls, None, "BatteryUnitPrice"),
+    "wheelAlignments": (m.VtVehicleWheelAlignDtls, "TyreQty", "UnitPrice"),
+    "wheelRotations": (m.VtVehicleWheelRotationDtls, "TyreQty", "UnitPrice"),
+}
+PART_REFS = {"TyreBrandId": m.VtTyreBrandMaster, "TyreSupplierId": m.VtTyreSupplierMaster,
+             "BatteryBrandId": m.VtBatteryBrandMaster, "BatterySupplierId": m.VtBatterySupplierMaster}
+
 
 def service_out(db, service_id: int) -> dict:
     row = db.execute(select(SERVICE).where(SERVICE.c.VehicleServiceId == service_id)).mappings().first()
@@ -393,16 +403,31 @@ def service_out(db, service_id: int) -> dict:
         raise NotFound("Service record not found")
     names = dict(db.execute(select(m.VtVehServiceMaster.ServiceId, m.VtVehServiceMaster.ServiceName)).all())
     items = [r.ServiceId for r in db.execute(select(SERVICE_ITEMS.c.ServiceId).where(SERVICE_ITEMS.c.VehicleServiceId == service_id))]
-    return {**dict(row), "services": [{"serviceId": i, "serviceName": names.get(i)} for i in items]}
+    out = {**dict(row), "services": [{"serviceId": i, "serviceName": names.get(i)} for i in items]}
+    total = ZERO
+    for key, (model, qty, price) in PARTS.items():
+        parts = db.scalars(select(model).where(model.VehicleServiceId == service_id).order_by(model.Id)).all()
+        out[key] = [{c.key: getattr(x, c.key) for c in x.__mapper__.column_attrs} for x in parts]
+        total += sum((d(getattr(x, price)) * (getattr(x, qty) if qty else 1) for x in parts), ZERO)
+    out["partsTotal"] = money(total)
+    return out
 
 
 def save_service(db, body, user: CurrentUser, service_id: int | None = None) -> dict:
     vehicle = db.execute(select(VEHICLE).where(VEHICLE.c.VehicleId == body.VehicleId)).mappings().first()
     if vehicle is None:
         raise NotFound("Vehicle not found")
+    if db.get(m.VtGarageMaster, body.GarageId) is None:
+        raise NotFound(f"Garage {body.GarageId} not found")
     for sid in body.serviceIds:
         if db.get(m.VtVehServiceMaster, sid) is None:
             raise NotFound(f"Service type {sid} not found")
+    for key in PARTS:
+        for part in getattr(body, key):
+            for field, model in PART_REFS.items():
+                value = getattr(part, field, None)
+                if value is not None and db.get(model, value) is None:
+                    raise NotFound(f"{field} {value} not found")
     values = {"VehicleId": body.VehicleId, "ServiceDate": body.ServiceDate, "ServiceKm": body.ServiceKm,
               "GarageId": body.GarageId, "Remarks": body.Remarks, "NextDueService": body.NextDueService,
               "AlertDate": body.AlertDate, "UpdatedDate": datetime.now(), "UpdatedBy": user.userId}
@@ -413,6 +438,12 @@ def save_service(db, body, user: CurrentUser, service_id: int | None = None) -> 
         service_out(db, service_id)
         db.execute(update(SERVICE).where(SERVICE.c.VehicleServiceId == service_id).values(**values))
         db.execute(delete(SERVICE_ITEMS).where(SERVICE_ITEMS.c.VehicleServiceId == service_id))
+        delete_parts(db, service_id)
+    now = datetime.now()
+    for key, (model, _, _) in PARTS.items():
+        for part in getattr(body, key):
+            db.add(model(VehicleId=body.VehicleId, VehicleServiceId=service_id, CreatedDate=now, CreatedBy=user.userId,
+                         UpdatedDate=now, UpdatedBy=user.userId, **part.model_dump()))
     if body.serviceIds:
         db.execute(insert(SERVICE_ITEMS), [{"VehicleServiceId": service_id, "ServiceId": s} for s in body.serviceIds])
     vehicle_values = {"NextDueService": body.NextDueService, "AlertDate": body.AlertDate}
@@ -421,6 +452,11 @@ def save_service(db, body, user: CurrentUser, service_id: int | None = None) -> 
     db.execute(update(VEHICLE).where(VEHICLE.c.VehicleId == body.VehicleId).values(**vehicle_values))
     db.commit()
     return service_out(db, service_id)
+
+
+def delete_parts(db, service_id: int) -> None:
+    for model, _, _ in PARTS.values():
+        db.execute(delete(model).where(model.VehicleServiceId == service_id))
 
 
 def services_due(db, as_of: datetime) -> list[dict]:
@@ -433,3 +469,17 @@ def services_due(db, as_of: datetime) -> list[dict]:
         if by_km or by_date:
             due.append({**dict(r), "dueBy": "km and date" if by_km and by_date else ("km" if by_km else "date")})
     return due
+
+
+def expiring(db, as_of: datetime, days: int) -> list[dict]:
+    """Vehicles whose registration or insurance expires within `days` (already expired included)."""
+    limit = as_of + timedelta(days=days)
+    out = []
+    for r in db.execute(select(VEHICLE.c.VehicleId, VEHICLE.c.PlateNo, VEHICLE.c.RegistrationExpiryDate,
+                               VEHICLE.c.InsuranceExpDate)).mappings():
+        for what, column in (("registration", "RegistrationExpiryDate"), ("insurance", "InsuranceExpDate")):
+            when = r[column]
+            if when and when <= limit:
+                out.append({"VehicleId": r["VehicleId"], "PlateNo": r["PlateNo"], "document": what, "expiresOn": when,
+                            "daysLeft": (when.date() - as_of.date()).days})
+    return sorted(out, key=lambda x: x["expiresOn"])

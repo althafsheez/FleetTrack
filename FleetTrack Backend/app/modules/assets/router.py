@@ -221,15 +221,40 @@ def budget_variance(budget_id: int, db: DbSession):
 
 
 # ------------------------------------------------------------------ vehicle services
+class TyreIn(APIModel):
+    TyreQty: int = Field(gt=0)
+    TyreBrandId: int
+    TyreSupplierId: int
+    TyreUnitPrice: Decimal = Field(ge=0)
+
+
+class BatteryIn(APIModel):
+    BatteryBrandId: int
+    BatterySupplierId: int
+    BatteryUnitPrice: Decimal = Field(ge=0)
+    BatteryInvoiceNo: str = Field("", max_length=50)
+    BatteryWarrantyNo: str | None = Field(None, max_length=50)
+
+
+class WheelWorkIn(APIModel):
+    TyreQty: int = Field(gt=0)
+    UnitPrice: Decimal = Field(ge=0)
+    SupplierId: int
+
+
 class ServiceIn(APIModel):
     VehicleId: int
     ServiceDate: datetime
-    ServiceKm: int | None = Field(None, ge=0)
-    GarageId: int | None = None
+    ServiceKm: int = Field(ge=0)
+    GarageId: int
     Remarks: str | None = None
     NextDueService: int | None = Field(None, ge=0, description="Km reading when the next service is due")
     AlertDate: datetime | None = None
     serviceIds: list[int] = []
+    tyres: list[TyreIn] = []
+    batteries: list[BatteryIn] = []
+    wheelAlignments: list[WheelWorkIn] = []
+    wheelRotations: list[WheelWorkIn] = []
 
 
 router.include_router(build_router(CrudResource(
@@ -238,6 +263,23 @@ router.include_router(build_router(CrudResource(
 router.include_router(build_router(CrudResource(
     m.VtVehServiceMaster, "/service-types", "Vehicle services", "Service type", required=("ServiceName",),
     name_field="ServiceName", order_by="ServiceName", form_name="frmVehicleService")))
+for model, path, label, name, in_use in (
+        (m.VtTyreBrandMaster, "/tyre-brands", "Tyre brand", "TyreBrandName", (m.VtVehicleTyreServiceDtls.TyreBrandId,)),
+        (m.VtTyreSupplierMaster, "/tyre-suppliers", "Tyre supplier", "TyreSupplierName", (m.VtVehicleTyreServiceDtls.TyreSupplierId,)),
+        (m.VtBatteryBrandMaster, "/battery-brands", "Battery brand", "BatteryBrandName", (m.VtVehicleBatteryServiceDtls.BatteryBrandId,)),
+        (m.VtBatterySupplierMaster, "/battery-suppliers", "Battery supplier", "BatterySupplierName",
+         (m.VtVehicleBatteryServiceDtls.BatterySupplierId,))):
+    router.include_router(build_router(CrudResource(model, path, "Vehicle services", label, name_field=name,
+                                                    defaults={"Active": True}, form_name="frmVehicleService",
+                                                    in_use_by=in_use)))
+for model, path, label, name, in_use in (
+        (m.VtVehInsuranceCompanyMaster, "/insurance-companies", "Insurance company", "InsuranceCompanyName",
+         (m.VtVehVehicleMaster.InsuranceCompanyId,)),
+        (m.VtVehInsuranceTypeMaster, "/insurance-types", "Insurance type", "InsuranceTypeName", (m.VtVehVehicleMaster.InsuranceTypeId,)),
+        (m.VtVehInsurancePolicyMaster, "/insurance-policies", "Insurance policy", "InsurancePolicyNo",
+         (m.VtVehVehicleMaster.InsurancePolicyId,))):
+    router.include_router(build_router(CrudResource(model, path, "Vehicle insurance", label, name_field=name,
+                                                    form_name="frmVehicleMaster", in_use_by=in_use)))
 services = APIRouter(tags=["Vehicle services"])
 VS = "frmVehicleService"
 H = s.SERVICE
@@ -257,6 +299,12 @@ def list_services(db: DbSession, vehicleId: int | None = None, page: PageParams 
               summary="Vehicles whose km reading or alert date has reached the next service")
 def services_due(db: DbSession, asOf: datetime | None = None):
     return s.services_due(db, asOf or datetime.now())
+
+
+@services.get("/vehicle-documents/expiring", dependencies=[require_privilege("frmVehicleMaster", "View")],
+              summary="Registrations and insurance that expire within the given number of days")
+def expiring_documents(db: DbSession, days: int = 30, asOf: datetime | None = None):
+    return s.expiring(db, asOf or datetime.now(), days)
 
 
 @services.get("/vehicle-services/{service_id}", dependencies=[require_privilege(VS, "View")])
@@ -280,9 +328,14 @@ def delete_service(service_id: int, db: DbSession):
     from sqlalchemy import delete
     s.service_out(db, service_id)
     db.execute(delete(s.SERVICE_ITEMS).where(s.SERVICE_ITEMS.c.VehicleServiceId == service_id))
+    s.delete_parts(db, service_id)
     db.execute(delete(H).where(H.c.VehicleServiceId == service_id))
     db.commit()
 
 
 for sub in (finance, assets, prepay, budgets, services):
     router.include_router(sub)
+
+from .documents import router as documents_router  # noqa: E402
+
+router.include_router(documents_router)

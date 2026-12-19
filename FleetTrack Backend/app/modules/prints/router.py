@@ -6,6 +6,10 @@ from fastapi import APIRouter, Query
 from fastapi.responses import Response
 from sqlalchemy import select
 
+from pydantic import EmailStr, Field
+
+from app.core.mail import send_mail
+from app.shared.schemas import APIModel
 from app.core.exceptions import NotFound
 from app.db import models as m
 from app.modules.inventory import service as inv
@@ -174,9 +178,7 @@ KINDS: dict[str, tuple[object, str, Callable, bool]] = {
 }
 
 
-@router.get("/{kind}/{master_id}.pdf", response_class=Response, summary="Printable PDF of a voucher or invoice")
-def print_pdf(kind: str, master_id: int, db: DbSession, user: CurrentUserDep,
-              letterhead: bool = Query(True, description="Include the company name, address and TRN")):
+def build_pdf(db, user, kind: str, master_id: int, letterhead: bool = True) -> tuple[bytes, str]:
     if kind not in KINDS:
         raise NotFound(f"Unknown document type '{kind}'. Use one of: {', '.join(KINDS)}")
     service, form, build, words = KINDS[kind]
@@ -193,8 +195,29 @@ def print_pdf(kind: str, master_id: int, db: DbSession, user: CurrentUserDep,
         if vt.voucherTypeName and kind not in ("sales-invoices",):
             doc.title = vt.voucherTypeName
         doc.footer_note = vt.declaration or ""
-    filename = f"{kind}-{loaded.master.invoiceNo or master_id}".replace("/", "-")
-    return Response(render(doc), media_type="application/pdf",
-                    headers={"Content-Disposition": f'inline; filename="{filename}.pdf"'})
+    filename = f"{kind}-{loaded.master.invoiceNo or master_id}".replace("/", "-") + ".pdf"
+    return render(doc), filename
 
+
+@router.get("/{kind}/{master_id}.pdf", response_class=Response, summary="Printable PDF of a voucher or invoice")
+def print_pdf(kind: str, master_id: int, db: DbSession, user: CurrentUserDep,
+              letterhead: bool = Query(True, description="Include the company name, address and TRN")):
+    pdf, filename = build_pdf(db, user, kind, master_id, letterhead)
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{filename}"'})
+
+
+class EmailIn(APIModel):
+    to: list[EmailStr] = Field(min_length=1, max_length=10)
+    cc: list[EmailStr] = Field([], max_length=10)
+    subject: str | None = Field(None, max_length=200)
+    message: str = Field("Please find the document attached.", max_length=5000)
+    letterhead: bool = True
+
+
+@router.post("/{kind}/{master_id}/email", summary="Email the printable PDF to the given addresses")
+def email_pdf(kind: str, master_id: int, body: EmailIn, db: DbSession, user: CurrentUserDep):
+    pdf, filename = build_pdf(db, user, kind, master_id, body.letterhead)
+    subject = body.subject or filename.removesuffix(".pdf").replace("-", " ").title()
+    send_mail(body.to, subject, body.message, attachments=[(filename, pdf)], cc=body.cc)
+    return {"sent": True, "to": body.to, "cc": body.cc, "attachment": filename}
 

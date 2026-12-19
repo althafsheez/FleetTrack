@@ -1,0 +1,20 @@
+# systemd unit for running without Docker. Copy to /etc/systemd/system/, adjust the paths,
+# put the settings in /srv/balance/.env (see .env.example), then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now balance-api
+[Unit]
+Description=Balance ERP API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=balance
+WorkingDirectory=/srv/balance
+EnvironmentFile=/srv/balance/.env
+ExecStart=/srv/balance/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 2 --proxy-headers
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -46,7 +46,7 @@ VOUCHER_TYPES = [
     (9, "PDC Clearance"), (10, "Purchase Order"), (13, "Purchase Invoice"),
     (15, "Sales Quotation"), (17, "Delivery Note"), (19, "Sales Invoice"), (20, "Sales Return"),
     (22, "Credit Note"), (23, "Debit Note"), (24, "Stock Journal"), (25, "Physical Stock"),
-    (26, "Advance Payment"), (27, "Monthly Salary Voucher"),
+    (26, "Advance Payment"), (27, "Monthly Salary Voucher"), (28, "Daily Salary Voucher"),
 ]
 # Extra Sales Invoice voucher types the rental screens use (ids match LegacyIds).
 SALES_INVOICE_TYPES = [(31, "Rental Invoice"), (32, "Salik Invoice"), (33, "Traffic Fine Invoice")]

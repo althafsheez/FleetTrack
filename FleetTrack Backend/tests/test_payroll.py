@@ -56,3 +56,36 @@ def test_monthly_payroll(client):
     slip = client.get(f"{API}/salary-vouchers/{r.json()['salaryVoucherMasterId']}/payslips/{eid}.pdf")
     assert slip.status_code == 200 and slip.content.startswith(b"%PDF")
     assert client.delete(f"{API}/employees/{eid}").status_code == 409
+
+
+def test_daily_wages_and_holidays(client):
+    desig = client.post(f"{API}/designations", json={"designationName": "Cleaner"}).json()["designationId"]
+    daily = client.post(f"{API}/employees", json={"employeeName": "Ravi", "employeeCode": "D1", "designationId": desig,
+                                                  "salaryType": "Daily", "dailyWage": "120"}).json()["employeeId"]
+    head = client.post(f"{API}/pay-heads", json={"payHeadName": "Basic", "type": "Addition"}).json()["payHeadId"]
+    pkg = client.post(f"{API}/salary-packages", json={"salaryPackageName": "Office", "items": [
+        {"payHeadId": head, "amount": "3000"}]}).json()["salaryPackageId"]
+    monthly = client.post(f"{API}/employees", json={"employeeName": "Sara", "employeeCode": "M1", "designationId": desig,
+                                                    "defaultPackageId": pkg}).json()["employeeId"]
+    # an absence on a holiday is not loss of pay (April has 30 days)
+    client.post(f"{API}/holidays", json={"date": f"{YEAR}-04-10T00:00:00", "holidayName": "Eid"})
+    for date, status in (("04-10", "Absent"), ("04-11", "Absent")):
+        client.put(f"{API}/attendance/{YEAR}-{date}T00:00:00", json={"entries": [
+            {"employeeId": monthly, "status": status}, {"employeeId": daily, "status": "Half Day"}]})
+    calc = client.get(f"{API}/salary-vouchers/calculate", params={"month": f"{YEAR}-04-01T00:00:00"}).json()
+    assert [r["employeeId"] for r in calc] == [monthly]  # daily-wage staff are not in the monthly run
+    assert Decimal(str(calc[0]["lop"])) == 100  # one day only: 3000 / 30
+    bad = client.post(f"{API}/salary-vouchers", json={"voucherTypeId": 27, "date": day(4, 30), "month": f"{YEAR}-04-01T00:00:00",
+                                                      "ledgerId": 1, "lines": [{"employeeId": daily, "salary": "100"}]})
+    assert bad.status_code == 422
+
+    rows = client.get(f"{API}/daily-salary-vouchers/calculate", params={"date": f"{YEAR}-04-11T00:00:00"}).json()
+    assert [(r["employeeId"], Decimal(str(r["wage"]))) for r in rows] == [(daily, Decimal(60))]
+    body = {"voucherTypeId": 28, "date": day(4, 11), "salaryDate": f"{YEAR}-04-11T00:00:00", "ledgerId": 1,
+            "lines": [{"employeeId": daily, "wage": "60"}]}
+    r = client.post(f"{API}/daily-salary-vouchers", json=body)
+    assert r.status_code == 201, r.text
+    assert _bal(client, 4) == 60 and _bal(client, 1) == -60
+    assert client.post(f"{API}/daily-salary-vouchers", json=body).status_code == 409
+    body["lines"] = [{"employeeId": monthly, "wage": "60"}]
+    assert client.post(f"{API}/daily-salary-vouchers", json=body).status_code == 422

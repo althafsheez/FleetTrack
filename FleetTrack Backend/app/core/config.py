@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     db_echo: bool = False
 
     # Session cookie (signed, HttpOnly). The secret must be at least 32 characters.
-    session_secret: str = Field(default="dev-only-session-secret-change-me-now!!", min_length=32)
+    session_secret: str = Field(default="dev-only-session-secret-change-me-now!!", min_length=32)  # replace in production
     session_cookie_name: str = "balance_session"
     session_ttl_seconds: int = Field(default=8 * 60 * 60, ge=60)
     session_cookie_secure: bool = False
@@ -91,6 +91,20 @@ class Settings(BaseSettings):
     # off: the web app replaces the desktop client, and legacy plain-text passwords are upgraded
     # to hashes automatically when their owners next sign in.
     legacy_plaintext_passwords: bool = False
+
+    # Uploaded vehicle and contract documents are stored on disk under this folder.
+    upload_dir: str = "./uploads"
+    max_upload_mb: int = Field(default=10, ge=1, le=100)
+
+    # Outgoing mail (printed invoices, payslips). Leave smtp_host empty to turn email off.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+    smtp_starttls: bool = True
+
+    log_level: str = "INFO"
 
     # Comma-separated in .env (CORS_ORIGINS=http://a,http://b); a JSON list also works.
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000", "http://127.0.0.1:3000"]

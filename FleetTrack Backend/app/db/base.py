@@ -15,6 +15,10 @@ class _LegacyIdType(TypeDecorator):
     impl = BigInteger
     cache_ok = True
 
+    @property
+    def python_type(self):
+        return int
+
     def load_dialect_impl(self, dialect):
         # SQLite only auto-increments "INTEGER PRIMARY KEY".
         return dialect.type_descriptor(Integer() if dialect.name == "sqlite" else BigInteger())

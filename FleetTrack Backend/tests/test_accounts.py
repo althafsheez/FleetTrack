@@ -48,3 +48,14 @@ def test_tax_creates_ledger(client):
     assert r.json()["ledgerId"] is not None
     led = client.get(f"/api/v1/ledgers/{r.json()['ledgerId']}").json()
     assert led["accountGroupId"] == 20
+
+
+def test_currency_and_exchange_rate_ids_are_numbers(client):
+    currencies = client.get("/api/v1/currencies?limit=500")
+    rates = client.get("/api/v1/exchange-rates?limit=500")
+    assert currencies.status_code == rates.status_code == 200
+    currency = currencies.json()["items"][0]
+    rate = rates.json()["items"][0]
+    assert isinstance(currency["currencyId"], int)
+    assert isinstance(rate["exchangeRateId"], int)
+    assert rate["currencyId"] == currency["currencyId"]

@@ -24,6 +24,10 @@ OUT_DIR = Path(__file__).resolve().parents[1] / "app" / "db" / "models"
 
 SKIP = {"sysdiagrams"}
 
+# Columns whose live definition differs from the schema dump the generator reads. tbl_User.password
+# was widened from VARCHAR(50) to VARCHAR(255) for PBKDF2 hashes (approved schema change, Dec 2026).
+COLUMN_OVERRIDES = {("tbl_User", "password"): "String(255)"}
+
 DOMAINS: list[tuple[str, str, list[str]]] = [
     ("system", "Users, roles, privileges, company, financial years, settings, numbering.", [
         r"^tbl_(User|Role|Privilege|Company|CompanyPath|FinancialYear.*|Settings.*|VoucherType.*|SuffixPrefix|QuickLaunchItems|Reminder|Months|MainMenu|SubMenu|Form.*|Master.*|Details.*|Fields.*)$",
@@ -129,6 +133,7 @@ def render_class(table) -> str:
     lines = [f"class {class_name(table.name)}(Base):", f"    __tablename__ = {table.name!r}", ""]
     for col in table.columns:
         texpr, ann = type_expr(col)
+        texpr = COLUMN_OVERRIDES.get((table.name, col.name), texpr)
         args = [texpr]
         if col.name in pk_cols:
             args.append("primary_key=True")

@@ -28,9 +28,22 @@ functions keep their old names and types; inside they call `/api/v1/...`). Run t
 frontend with `pnpm dev`; the Next.js rewrite proxies `/api/*` to the backend, so the session cookie is same-site.
 If the frontend is served from another origin (e.g. a tunnel), add it to `CORS_ORIGINS`.
 
-Connected pages: login, dashboard, customers, payment vouchers, receipt vouchers, contra vouchers, PDC payables,
-PDC receivables, PDC clearances. Not yet connected (need the fleet module): vehicles, tariffs, contracts,
-contract list/print, rental invoices.
+All 15 existing pages are connected: login, dashboard, customers, vehicles, tariffs, add contract, contract view,
+contract print, rental invoices, payment / receipt / contra vouchers, PDC payables, PDC receivables, PDC clearances.
+
+## Fleet module (`app/modules/fleet/`)
+
+- `lookups.py`: dropdown data for the vehicle and contract forms (`/lookups/makes`, `/lookups/models?make_id=`, ...),
+  returned with the original column names.
+- `vehicles.py`, `tariffs.py`: `VT_Veh_VehicleMaster` and `VT_Veh_TariffGroupMaster`, with reference checks and
+  delete protection.
+- `contracts/`: contract create/edit/view, drivers, and the rental agreement PDF (ported from the FleetTrack backend).
+- `rental_billing.py`: rental invoices for weekly, monthly and lease contracts. Invoices are draft Sales Invoices of
+  voucher type `LEGACY_VOUCHER_RENTAL_INVOICE` (31) and post like any sales invoice. Rules, to confirm with the client:
+  advance monthly invoices cover the month from the due date; in-arrears invoices cover last billed date to the day
+  before the due date; month-end billing pro-rates a short first month by days; DiscountType 1 = percentage,
+  2 = amount. Lines use the sales item types named "Rental Rate", "Rental Driver Charges",
+  "Rental Additional Driver Charges", "Rental CDW" and "Rental PAI".
 
 ## Auth
 

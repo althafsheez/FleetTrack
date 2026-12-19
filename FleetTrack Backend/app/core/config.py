@@ -37,6 +37,10 @@ class LegacyIds(BaseSettings):
     # Voucher types
     voucher_opening_balance: int = 1
     voucher_opening_stock: int = 2
+    # Sales Invoice voucher types the rental screens use (typeOfVoucher = "Sales Invoice").
+    voucher_rental_invoice: int = 31
+    voucher_salik_invoice: int = 32
+    voucher_fine_invoice: int = 33
 
     # Sales item types (tbl_SalesDetailItemType) whose amounts go to a fixed income ledger instead of
     # the invoice's sales account: 6 = Salik toll -> Salik ledger, 8 = traffic fine -> fine ledger.

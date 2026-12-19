@@ -114,12 +114,27 @@ export type CustomerRecord = LookupRecord & {
   ledgerId: number;
   ledgerName: string;
   ledgerNameInArabic?: string | null;
+  mailingName?: string | null;
   mobile?: string | null;
+  phone?: string | null;
   email?: string | null;
+  address?: string | null;
   emirateId?: number | null;
   CustomerIdNo?: string | null;
   CustomerIdExpiry?: string | null;
+  tin?: string | null;
+  Nationality?: string | null;
+  openingBalance?: number | string | null;
+  crOrDr?: string | null;
+  creditPeriod?: number | null;
   creditLimit?: number | string | null;
+  billByBill?: boolean | null;
+  bankAccountNumber?: string | null;
+  branchName?: string | null;
+  branchCode?: string | null;
+  routeId?: number | null;
+  areaId?: number | null;
+  narration?: string | null;
   isCorporate?: boolean | null;
 };
 export type CustomerPayload = Record<string, string | number | boolean | null>;
@@ -758,133 +773,126 @@ export async function updateCustomer(id: number, payload: CustomerPayload) {
   });
 }
 
-// ------------------------------------------------------------------ fleet (still calls the old FleetTrack paths; the Balance fleet module is not built yet)
+// ------------------------------------------------------------------ fleet: lookups, vehicles, tariffs
 export async function getLookup(path: string) {
-  return request<LookupRecord[]>(`/lookups/${path}`);
+  return request<LookupRecord[]>(`${V1}/lookups/${path}`);
 }
+
 export async function getVehiclesPage(
   offset = 0,
   limit = 10,
   filters: { q?: string; plateNo?: string; fleetNo?: string } = {},
 ) {
   return request<Page<VehicleRecord>>(
-    `/vehicles/page${qs({ offset, limit, q: filters.q, plate_no: filters.plateNo, fleet_no: filters.fleetNo })}`,
+    `${V1}/vehicles/page${qs({ offset, limit, q: filters.q, plate_no: filters.plateNo, fleet_no: filters.fleetNo })}`,
   );
 }
 export async function createVehicle(payload: VehiclePayload) {
-  return request<VehicleRecord>("/vehicles/", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  return request<VehicleRecord>(`${V1}/vehicles`, { method: "POST", body: JSON.stringify(blankToNull(payload)) });
 }
 export async function updateVehicle(id: number, payload: VehiclePayload) {
-  return request<VehicleRecord>(`/vehicles/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
+  return request<VehicleRecord>(`${V1}/vehicles/${id}`, { method: "PATCH", body: JSON.stringify(blankToNull(payload)) });
 }
 
 export async function getTariffGroups(q = "") {
   return request<TariffGroup[]>(
-    q ? `/vehicle-tariff-groups/search${qs({ q })}` : "/vehicle-tariff-groups/",
+    q ? `${V1}/vehicle-tariff-groups/search${qs({ q })}` : `${V1}/vehicle-tariff-groups`,
   );
 }
 export async function getTariffGroup(id: number) {
-  return request<TariffRates>(`/vehicle-tariff-groups/${id}`);
+  return request<TariffRates>(`${V1}/vehicle-tariff-groups/${id}`);
 }
 export async function createTariffGroup(name: string) {
-  return request<TariffGroup>("/vehicle-tariff-groups/", {
+  return request<TariffGroup>(`${V1}/vehicle-tariff-groups`, {
     method: "POST",
     body: JSON.stringify({ TariffGroupName: name }),
   });
 }
-export async function updateTariffGroup(
-  id: number,
-  payload: Record<string, string | number | null>,
-) {
-  return request<TariffRates>(`/vehicle-tariff-groups/${id}`, {
+export async function updateTariffGroup(id: number, payload: Record<string, string | number | null>) {
+  return request<TariffRates>(`${V1}/vehicle-tariff-groups/${id}`, {
     method: "PATCH",
-    body: JSON.stringify(payload),
+    body: JSON.stringify(blankToNull(payload)),
   });
 }
 
+// ------------------------------------------------------------------ fleet: contracts
 export async function createContract(payload: ContractPayload) {
-  return request<ContractDetail>("/contracts/", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  return request<ContractDetail>(`${V1}/contracts`, { method: "POST", body: JSON.stringify(payload) });
 }
 export async function getContractsPage(
   offset = 0,
   limit = 10,
-  filters: {
-    customerName?: string;
-    agreementNo?: string;
-    vehicle?: string;
-  } = {},
+  filters: { customerName?: string; agreementNo?: string; vehicle?: string } = {},
 ) {
-  return request<Page<ContractViewRow>>(
-    `/contracts/view/page${qs({ offset, limit, ...filters })}`,
-  );
+  return request<Page<ContractViewRow>>(`${V1}/contracts/view/page${qs({ offset, limit, ...filters })}`);
 }
 export async function getContract(id: number) {
-  return request<ContractDetail>(`/contracts/${id}`);
+  return request<ContractDetail>(`${V1}/contracts/${id}`);
 }
 export async function updateContract(id: number, payload: ContractUpdate) {
-  return request<ContractDetail>(`/contracts/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
+  return request<ContractDetail>(`${V1}/contracts/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
+}
+/** Address of the printable rental agreement PDF (opened directly by the browser). */
+export function getContractPrintPdfUrl(contractId: number, assignmentId: number) {
+  return `${API_BASE}${V1}/contracts/${contractId}/print.pdf${qs({ assignmentId })}`;
 }
 
-export async function getInvoiceLookup(
-  name: string,
-  params: Record<string, QueryValue> = {},
-) {
-  return request<InvoiceLookup[]>(
-    `/sales-invoices/lookups/${name}${qs(params)}`,
-  );
+// ------------------------------------------------------------------ fleet: rental invoices
+export async function getInvoiceLookup(name: string, params: Record<string, QueryValue> = {}): Promise<InvoiceLookup[]> {
+  if (name === "exchange-rates") {
+    const date = typeof params.date === "string" && params.date ? params.date.slice(0, 10) : new Date().toISOString().slice(0, 10);
+    return (await exchangeRatesOn(date)).map((r) => ({
+      id: r.id, name: `${r.currencySymbol ?? r.currencyName ?? "Rate"} ${num(r.rate)}`, rate: r.rate,
+      currencyId: r.currencyId, currencyName: r.currencyName, currencySymbol: r.currencySymbol,
+    }));
+  }
+  return request<InvoiceLookup[]>(`${V1}/lookups/${name}${qs(params)}`);
 }
 export async function getDueRentalInvoices(asOfDate?: string) {
-  return request<RentalInvoiceDueRow[]>(
-    `/rental-invoices/due${qs({ asOfDate })}`,
-  );
+  return request<RentalInvoiceDueRow[]>(`${V1}/rental-invoices/due${qs({ asOfDate })}`);
 }
 export async function previewRentalInvoice(
   contractId: number,
   payload: RentalInvoiceSettings & { asOfDate?: string | null },
 ) {
-  return request<RentalInvoicePreview>(
-    `/contracts/${contractId}/rental-invoices/preview`,
-    { method: "POST", body: JSON.stringify(payload) },
-  );
+  return request<RentalInvoicePreview>(`${V1}/contracts/${contractId}/rental-invoices/preview`, {
+    method: "POST", body: JSON.stringify(payload),
+  });
+}
+function toSalesInvoice(doc: Json): SalesInvoiceResponse {
+  return {
+    salesMasterId: doc.salesMasterId, invoiceType: "rental", voucherTypeId: doc.voucherTypeId, voucherNo: doc.voucherNo,
+    invoiceNo: doc.invoiceNo, invoiceDate: doc.date, customerName: doc.customerName, contractRefNo: doc.contractRefNo,
+    vehicleNos: doc.vehicleNos, grandTotal: doc.grandTotal, isPosted: doc.isPosted, customerId: doc.ledgerId,
+    contractId: doc.contractId || null, creditPeriod: doc.creditPeriod ?? 0, lpoNo: doc.lpoNo,
+    salesAccountId: doc.salesAccount, salesAccountName: null, exchangeRateId: doc.exchangeRateId,
+    locationName: doc.extra1 || null, taxAmount: doc.taxAmount, billDiscount: doc.billDiscount,
+    totalAmount: doc.totalAmount, narration: doc.narration,
+    lines: (doc.details ?? []).map((d: Json) => ({
+      itemTypeId: d.itemTypeId, itemTypeName: d.description, vehicleId: d.vehicleId ?? 0, description: d.description,
+      quantity: d.qty, unitId: d.unitId, rate: d.rate, taxId: d.taxId, taxAmount: d.taxAmount, amount: d.amount,
+    })),
+  };
 }
 export async function createRentalInvoice(
   contractId: number,
   payload: RentalInvoiceSettings & { asOfDate?: string | null },
 ) {
-  return request<SalesInvoiceResponse>(
-    `/contracts/${contractId}/rental-invoices`,
-    { method: "POST", body: JSON.stringify(payload) },
-  );
+  return toSalesInvoice(await request<Json>(`${V1}/contracts/${contractId}/rental-invoices`, {
+    method: "POST", body: JSON.stringify(payload),
+  }));
 }
-export async function deleteRentalInvoice(
-  contractId: number,
-  salesMasterId: number,
-) {
-  return request<void>(
-    `/contracts/${contractId}/rental-invoices/${salesMasterId}`,
-    { method: "DELETE" },
-  );
+export async function deleteRentalInvoice(contractId: number, salesMasterId: number) {
+  return request<void>(`${V1}/contracts/${contractId}/rental-invoices/${salesMasterId}`, { method: "DELETE" });
 }
 export async function getSalesInvoicesPage(
   offset = 0,
   limit = 10,
   filters: { q?: string; invoiceType?: string; posted?: boolean | "" } = {},
 ) {
-  return request<Page<SalesInvoiceRegisterRow>>(
-    `/sales-invoices/page${qs({ offset, limit, q: filters.q, invoiceType: filters.invoiceType, posted: filters.posted })}`,
-  );
+  return request<Page<SalesInvoiceRegisterRow>>(`${V1}/rental-invoices/register${qs({
+    offset, limit, q: filters.q, invoiceType: filters.invoiceType, posted: filters.posted,
+  })}`);
 }
 
 // ------------------------------------------------------------------ contra vouchers

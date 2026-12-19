@@ -99,6 +99,14 @@ def resolve_financial_year(db: Session, financial_year_id: int | None = None) ->
     return FinancialYearCtx(fy.financialYearId, fy.fromDate, fy.toDate)
 
 
+def financial_year_for_date(db: Session, on: datetime) -> FinancialYearCtx:
+    fy = db.scalar(select(FinancialYear).where(FinancialYear.fromDate <= on, FinancialYear.toDate >= on))
+    if fy is None:
+        from app.core.exceptions import BusinessRuleError
+        raise BusinessRuleError(f"No financial year covers {on:%Y-%m-%d}")
+    return FinancialYearCtx(fy.financialYearId, fy.fromDate, fy.toDate)
+
+
 def get_financial_year(
     db: DbSession,
     x_financial_year_id: Annotated[int | None, Header(alias="X-Financial-Year-Id")] = None,
@@ -109,3 +117,16 @@ def get_financial_year(
 
 
 FinancialYearDep = Annotated[FinancialYearCtx, Depends(get_financial_year)]
+
+
+def require_privilege_by_method(form_name: str):
+    """GET needs "View"; POST/PUT/PATCH need "Save"; DELETE needs "Delete"."""
+    from fastapi import Request
+
+    def _check(request: Request, db: DbSession, user: CurrentUserDep) -> CurrentUser:
+        action = {"GET": "View", "HEAD": "View", "DELETE": "Delete"}.get(request.method, "Save")
+        if not has_privilege(db, user, form_name, action):
+            raise Forbidden(f"You do not have the '{action}' privilege on {form_name}")
+        return user
+    _check.__name__ = f"require_{form_name}_by_method"
+    return Depends(_check)

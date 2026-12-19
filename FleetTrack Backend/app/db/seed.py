@@ -48,6 +48,8 @@ VOUCHER_TYPES = [
     (22, "Credit Note"), (23, "Debit Note"), (24, "Stock Journal"), (25, "Physical Stock"),
     (26, "Advance Payment"), (27, "Monthly Salary Voucher"),
 ]
+# Extra Sales Invoice voucher types the rental screens use (ids match LegacyIds).
+SALES_INVOICE_TYPES = [(31, "Rental Invoice"), (32, "Salik Invoice"), (33, "Traffic Fine Invoice")]
 
 SETTINGS = [("NegativeStockStatus", "Ignore"), ("Tax", "Yes"), ("MultiCurrency", "No"), ("Printer", "Laser")]
 
@@ -78,6 +80,10 @@ def seed(db: Session, *, admin_password: str = "admin", year: int | None = None)
         db.add(m.VoucherType(voucherTypeId=vid, voucherTypeName=kind, typeOfVoucher=kind,
                              methodOfVoucherNumbering="Automatic", isTaxApplicable=kind in ("Sales Invoice", "Sales Return", "Purchase Invoice"),
                              isActive=True, isDefault=True, narration="", **common))
+    for vid, name in SALES_INVOICE_TYPES:
+        db.add(m.VoucherType(voucherTypeId=vid, voucherTypeName=name, typeOfVoucher="Sales Invoice",
+                             methodOfVoucherNumbering="Automatic", isTaxApplicable=True, isActive=True, isDefault=False,
+                             narration="", **common))
     db.add(m.Tax(taxId=1, taxName="NA", applicableOn="Product", rate=0, calculatingMode="Bill Amount",
                  isActive=True, narration="", **common))
     db.add(m.Unit(unitId=1, unitName="Nos", formalName="Numbers", noOfDecimalplaces=0, narration="", **common))
@@ -90,7 +96,66 @@ def seed(db: Session, *, admin_password: str = "admin", year: int | None = None)
     for i, (name, status) in enumerate(SETTINGS, start=1):
         db.add(m.Settings(settingsId=i, settingsName=name, status=status, **common))
     # Ids the desktop app tests for: 6 Salik toll, 7 Salik surcharge, 8 traffic fine, 9 fine surcharge, 23 parking.
-    for i, name in [(1, "Rent"), (2, "Other Charges"), (6, "Salik"), (7, "Salik Surcharge"), (8, "Traffic Fine"),
-                    (9, "Traffic Fine Surcharge"), (23, "Parking")]:
+    # Rental lines are found by name (see app/modules/fleet/rental_billing.py).
+    for i, name in [(1, "Rental Rate"), (2, "Rental Driver Charges"), (3, "Rental Additional Driver Charges"),
+                    (4, "Rental CDW"), (5, "Rental PAI"), (6, "Salik"), (7, "Salik Surcharge"), (8, "Traffic Fine"),
+                    (9, "Traffic Fine Surcharge"), (10, "Other Charges"), (23, "Parking")]:
         db.add(m.SalesDetailItemType(ItemType=i, ItemTypeName=name, IsActive=True, TaxId=1))
+    seed_fleet(db)
     db.commit()
+
+
+def _fill(table, values: dict) -> dict:
+    """Give every NOT NULL column without a value a neutral default."""
+    out = dict(values)
+    for col in table.columns:
+        if col.name in out or col.nullable or col.primary_key and col.autoincrement is True:
+            continue
+        try:
+            py = col.type.python_type
+        except NotImplementedError:  # pragma: no cover
+            py = str
+        out[col.name] = {int: 1, bool: False, str: "", datetime: datetime(2000, 1, 1)}.get(py, 0)
+    return out
+
+
+def seed_fleet(db: Session) -> None:
+    """One usable row per fleet reference table, so the vehicle and contract forms have options."""
+    from sqlalchemy import insert
+
+    def add(obj, **values):
+        table = getattr(obj, "__table__", obj)
+        db.execute(insert(table).values(**_fill(table, values)))
+
+    add(m.VtVehStateMaster, StateId=1, StateName="Dubai")
+    add(m.VtVehPlateCategoryMaster, PlateCategoryId=1, PlateCategoryName="Private", StateId=1)
+    add(m.VtVehPlateCodeMaster, PlateCodeId=1, PlateCodeName="A", PlateCategoryId=1, Code="A")
+    add(m.VtVehMakeMaster, MakeId=1, MakeName="Toyota")
+    add(m.VtVehModelMaster, ModelId=1, ModelName="Corolla", MakeId=1)
+    add(m.VtVehEngineCapacityMaster, EngineCapacityId=1, EngineCapacity="1.6L", ModelId=1)
+    add(m.VtVehTypeMaster, TypeId=1, TypeName="Sedan")
+    add(m.VtVehFuelTypeMaster, FuelTypeId=1, FuelTypeName="Petrol")
+    add(m.VtVehFuelCapacityUnitMaster, FuelCapUnitId=1, FuelCapUnit="Litre")
+    add(m.VtVehTransmissionMaster, TransmissionId=1, TransmissionName="Automatic")
+    add(m.VtVehColourMaster, ColourId=1, ColourName="White")
+    add(m.VtVehInsurancePolicyMaster, InsurancePolicyId=1, InsurancePolicyNo="POL-001")
+    add(m.VtVehInsuranceCompanyMaster, InsuranceCompanyId=1, InsuranceCompanyName="Demo Insurance")
+    add(m.VtVehInsuranceTypeMaster, InsuranceTypeId=1, InsuranceTypeName="Comprehensive")
+    add(m.VtVehTCNoMaster, TCNoId=1, TCNo="TC-001")
+    add(m.VtVehTariffGroupMaster, TariffGroupId=1, TariffGroupName="Economy", DailyRate=100, WeeklyRate=600,
+        MonthlyRate=2000, AllowedKmsPerDay=250)
+    add(m.VtVehLocationMaster, LocationId=1, LocationName="Main Branch")
+    add(m.VtCompanyBranchMaster, BranchId=1, BranchName="Head Office")
+    for sid, name, kind in [(1, "Available", 1), (8, "Open", 2), (9, "Closed", 2), (10, "Active", 3), (16, "Open", 4)]:
+        add(m.VtStatusMaster, StatusId=sid, StatusName=name, StatusTypeId=kind)
+    for cid, name in [(1, "Daily"), (2, "Weekly"), (3, "Monthly"), (4, "Lease")]:
+        add(m.VehicleContractType, contractType=cid, contractTypeName=name, contractTypeCode=name[:1])
+    add(m.VtVisaType, Id=1, Name="Resident")
+    add(m.VtDLTypes, DLTypeId=1, DLTypeName="UAE")
+    add(m.t_VT_Nationality, NationalityId="ARE", NationalityName="United Arab Emirates")
+    add(m.VtVehFuelLevelMaster, FuelLevelId=1, FuelLevel="Full")
+    add(m.PaymentMode, paymentMode=1, paymentModeName="Cash")
+    for did, name in [(1, "Percentage"), (2, "Amount")]:
+        add(m.t_VT_DiscountType, DiscountTypeId=did, DiscountType=name)
+    for bid, name in [(1, "Month End"), (2, "Date to Date")]:
+        add(m.t_tbl_SalesInvoiceBillingType, invoiceTypeId=bid, invoiceTypeName=name)

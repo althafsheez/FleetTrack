@@ -80,3 +80,12 @@ def test_sql_server_numeric_user_id_in_session():
     _set_session(response, User(userId=Decimal("123456789012345678")))
     token = response.headers["set-cookie"].split(";", 1)[0].split("=", 1)[1]
     assert decode_session_token(token)["sub"] == 123456789012345678
+
+
+def test_legacy_ids_come_back_as_int_even_when_the_driver_returns_decimal():
+    from decimal import Decimal
+    from app.db.base import LegacyId
+    assert LegacyId.process_result_value(Decimal("42"), None) == 42
+    assert type(LegacyId.process_result_value(Decimal("42"), None)) is int
+    assert LegacyId.process_bind_param(Decimal("7"), None) == 7
+    assert LegacyId.process_result_value(None, None) is None

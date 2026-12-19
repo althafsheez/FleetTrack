@@ -58,8 +58,9 @@ def _max_serial(db: Session, voucher_no_col, voucher_type_col, voucher_type_id: 
     return best
 
 
-def next_voucher_number(db: Session, model, voucher_type_id: int, on: datetime) -> VoucherNumber:
-    lock_voucher_type(db, voucher_type_id)
+def next_voucher_number(db: Session, model, voucher_type_id: int, on: datetime, *, lock: bool = True) -> VoucherNumber:
+    if lock:
+        lock_voucher_type(db, voucher_type_id)
     sp = suffix_prefix_for(db, voucher_type_id, on)
     serial = _max_serial(db, model.voucherNo, model.voucherTypeId, voucher_type_id) + 1
     if sp is not None and sp.startIndex and serial < int(sp.startIndex):

@@ -152,3 +152,33 @@ def test_suffix_prefix_formats_invoice_no(client):
     r = client.post("/api/v1/journal-vouchers", json={"voucherTypeId": 6, "date": day(2, 1), "lines": [
         {"ledgerId": 8, "debit": "1"}, {"ledgerId": 9, "credit": "1"}]}).json()
     assert r["voucherNo"] == "100" and r["invoiceNo"] == "JV-00100/26"
+
+
+def test_lookups_for_voucher_screens(client, db):
+    from app.db.models import VtContractMaster, VtVehVehicleMaster  # noqa: F401
+    r = client.get("/api/v1/lookups/next-voucher-number", params={"voucherTypeId": 4, "date": day(3, 1)}).json()
+    assert r["automatic"] is True and r["nextVoucherNo"] == "1"
+    client.post("/api/v1/payment-vouchers", json={"voucherTypeId": 4, "date": day(3, 1), "ledgerId": CASH,
+                                                  "lines": [{"ledgerId": 4, "amount": "10"}]})
+    assert client.get("/api/v1/lookups/next-voucher-number", params={"voucherTypeId": 4}).json()["nextVoucherNo"] == "2"
+    reg = client.get("/api/v1/payment-vouchers", params={"lineLedgerId": 4}).json()
+    assert reg["total"] == 1 and reg["items"][0]["detailAccountNames"] == ["Salary"]
+    assert reg["items"][0]["lineCount"] == 1
+    doc = client.get(f"/api/v1/payment-vouchers/{reg['items'][0]['paymentMasterId']}").json()
+    assert doc["details"][0]["ledgerName"] == "Salary" and doc["voucherTypeName"] == "Payment Voucher"
+    assert client.get("/api/v1/lookups/vehicles").json() == []
+    assert client.get("/api/v1/lookups/contracts", params={"customerId": 1}).json() == []
+
+
+def test_pdc_instrument_status(client):
+    bank = _bank(client)
+    sup = _supplier(client)
+    p = client.post("/api/v1/pdc-payables", json={"voucherTypeId": 7, "date": day(7, 1), "ledgerId": sup, "bankId": bank,
+                                                  "amount": "300", "chequeNo": "77", "chequeDate": day(7, 20)}).json()
+    rows = client.get("/api/v1/pdc-instruments", params={"pdcType": "PDC Payable", "status": "Pending"}).json()
+    assert len(rows) == 1 and rows[0]["bankName"] == "ADCB Current" and rows[0]["controlLedgerName"] == "PDC Payable"
+    client.post("/api/v1/pdc-clearances", json={"voucherTypeId": 9, "date": day(7, 20), "pdcType": "PDC Payable",
+                                                "pdcMasterId": p["pdcPayableMasterId"], "status": "Cleared"})
+    assert client.get("/api/v1/pdc-instruments", params={"pdcType": "PDC Payable", "status": "Pending"}).json() == []
+    done = client.get("/api/v1/pdc-instruments", params={"pdcType": "PDC Payable", "ids": str(p["pdcPayableMasterId"])}).json()
+    assert done[0]["status"] == "Cleared"

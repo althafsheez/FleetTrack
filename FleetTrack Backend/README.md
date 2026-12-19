@@ -19,6 +19,17 @@ uvicorn app.main:app --reload   # docs at http://127.0.0.1:8000/docs
 Local dev without SQL Server: `DATABASE_URL=sqlite:///./balance_dev.db python scripts/init_dev_db.py`
 (creates the schema + demo data; sign in as `admin` / `admin`). Tests: `pytest`.
 
+## Frontend connection
+
+The FleetTrack frontend talks to this backend through `FleetTrack Frontend/src/lib/api.ts` (its exported
+functions keep their old names and types; inside they call `/api/v1/...`). Run the backend on port 8000 and the
+frontend with `pnpm dev`; the Next.js rewrite proxies `/api/*` to the backend, so the session cookie is same-site.
+If the frontend is served from another origin (e.g. a tunnel), add it to `CORS_ORIGINS`.
+
+Connected pages: login, dashboard, customers, payment vouchers, receipt vouchers, contra vouchers, PDC payables,
+PDC receivables, PDC clearances. Not yet connected (need the fleet module): vehicles, tariffs, contracts,
+contract list/print, rental invoices.
+
 ## Auth
 
 `POST /api/v1/auth/login` sets an HttpOnly signed session cookie (`balance_session`). The frontend must send

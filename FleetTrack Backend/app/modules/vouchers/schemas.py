@@ -16,6 +16,7 @@ class AllocationIn(APIModel):
     againstVoucherTypeId: int | None = Field(default=None, description="Against: voucher type of the bill settled")
     againstVoucherNo: str | None = Field(default=None, description="Against: voucherNo of the bill settled")
     creditPeriod: int = Field(default=0, ge=0)
+    contractId: int | None = Field(default=None, description="Rental contract the amount relates to")
 
     @model_validator(mode="after")
     def _against_needs_source(self):

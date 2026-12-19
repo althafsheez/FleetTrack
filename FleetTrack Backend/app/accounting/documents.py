@@ -158,7 +158,9 @@ class DocumentService:
     def list(self, db: Session, page: PageParams, *, from_date: datetime | None = None,
              to_date: datetime | None = None, voucher_type_id: int | None = None,
              voucher_no: str | None = None, ledger_id: int | None = None, posted: bool | None = None,
-             financial_year_id: int | None = None) -> dict:
+             financial_year_id: int | None = None, amount: Decimal | None = None,
+             detail_ledger_id: int | None = None, cheque_no: str | None = None,
+             master_type: str | None = None) -> dict:
         m = self.master
         stmt = select(m, VoucherType.voucherTypeName).join(
             VoucherType, VoucherType.voucherTypeId == m.voucherTypeId, isouter=True)
@@ -183,6 +185,24 @@ class DocumentService:
             stmt = stmt.where(m.isPosted == posted)
         if financial_year_id and hasattr(m, "financialYearId"):
             stmt = stmt.where(m.financialYearId == financial_year_id)
+        if amount is not None:
+            for attr in ("totalAmount", "grandTotal", "amount"):
+                if hasattr(m, attr):
+                    stmt = stmt.where(getattr(m, attr) == amount)
+                    break
+        if master_type and hasattr(m, "type"):
+            stmt = stmt.where(m.type == master_type)
+        det = self.detail
+        if det is not None and (detail_ledger_id or cheque_no):
+            fk = getattr(det, self.detail_fk)
+            sub = select(fk)
+            if detail_ledger_id and hasattr(det, "ledgerId"):
+                sub = sub.where(det.ledgerId == detail_ledger_id)
+            if cheque_no and hasattr(det, "chequeNo"):
+                sub = sub.where(det.chequeNo == cheque_no)
+            stmt = stmt.where(self.pk.in_(sub))
+        elif cheque_no and hasattr(m, "chequeNo"):
+            stmt = stmt.where(m.chequeNo == cheque_no)
         stmt = stmt.order_by(m.date.desc(), self.pk.desc())
         page_data = paginate(db, stmt, page, scalars=False)
         items = []
@@ -194,7 +214,24 @@ class DocumentService:
                 item["ledgerName"] = row["ledgerName"]
             items.append(item)
         page_data["items"] = items
+        self._add_line_summary(db, items)
         return page_data
+
+    def _add_line_summary(self, db: Session, items: list[dict]) -> None:
+        """Register rows show the line accounts and line count (one query for the whole page)."""
+        det = self.detail
+        if det is None or not hasattr(det, "ledgerId") or not items:
+            return
+        fk = getattr(det, self.detail_fk)
+        ids = [i[self.pk.key] for i in items]
+        rows = db.execute(select(fk, AccountLedger.ledgerName).join(
+            AccountLedger, AccountLedger.ledgerId == det.ledgerId, isouter=True).where(fk.in_(ids))).all()
+        names: dict[int, list[str]] = defaultdict(list)
+        for master_id, name in rows:
+            names[master_id].append(name or "")
+        for item in items:
+            item["detailAccountNames"] = names.get(item[self.pk.key], [])
+            item["lineCount"] = len(item["detailAccountNames"])
 
     # ------------------------------------------------------------------ commands
     def create(self, db: Session, payload, user: CurrentUser, fy: FinancialYearCtx):
@@ -295,7 +332,7 @@ class DocumentService:
                 referenceType=row["referenceType"], amount=d(row["debit"]) + d(row["credit"]),
                 againstVoucherTypeId=None if is_own else row["voucherTypeId"],
                 againstVoucherNo=None if is_own else row["voucherNo"],
-                creditPeriod=row.get("creditPeriod") or 0,
+                creditPeriod=row.get("creditPeriod") or 0, contractId=row.get("contractId") or None,
             ))
         party_balance.remove_unposted(db, ref.voucherTypeId, ref.voucherNo)
         master.isPosted = True

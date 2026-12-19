@@ -29,6 +29,7 @@ class Allocation:
     againstVoucherTypeId: int | None = None
     againstVoucherNo: str | None = None
     creditPeriod: int = 0
+    contractId: int | None = None
 
 
 @dataclass
@@ -92,7 +93,7 @@ def record(
                 ledger_id, side, amount, ref, voucherTypeId=ref.voucherTypeId, voucherNo=ref.voucherNo,
                 invoiceNo=ref.invoiceNo, againstVoucherTypeId=0, againstVoucherNo="0", againstInvoiceNo="0",
                 referenceType=alloc.referenceType, creditPeriod=alloc.creditPeriod or 0,
-                exchangeRateId=exchange_rate_id, contractId=contract_id, extra1=narration,
+                exchangeRateId=exchange_rate_id, contractId=alloc.contractId or contract_id, extra1=narration,
             ))
         elif alloc.referenceType == AGAINST:
             if not (alloc.againstVoucherTypeId and alloc.againstVoucherNo):
@@ -123,7 +124,7 @@ def record(
                 voucherNo=alloc.againstVoucherNo, invoiceNo=bill.invoiceNo,
                 againstVoucherTypeId=ref.voucherTypeId, againstVoucherNo=ref.voucherNo,
                 againstInvoiceNo=ref.invoiceNo, referenceType=AGAINST, creditPeriod=0,
-                exchangeRateId=exchange_rate_id, contractId=contract_id, extra1=narration,
+                exchangeRateId=exchange_rate_id, contractId=alloc.contractId or contract_id, extra1=narration,
             ))
         else:
             raise BusinessRuleError(f"Unknown reference type '{alloc.referenceType}'")

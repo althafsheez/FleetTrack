@@ -60,3 +60,9 @@ def test_privileges_enforced_for_non_admin(app, db, anon):
 def test_cross_site_write_blocked(client):
     r = client.post("/api/v1/units", json={"unitName": "Box"}, headers={"Origin": "https://evil.example"})
     assert r.status_code == 403
+
+
+def test_cors_origins_accept_comma_separated_env(monkeypatch):
+    from app.core.config import Settings
+    monkeypatch.setenv("CORS_ORIGINS", "http://localhost:3000, https://app.example.com")
+    assert Settings().cors_origins == ["http://localhost:3000", "https://app.example.com"]

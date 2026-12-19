@@ -38,10 +38,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     ? await response.json()
     : await response.text();
   if (!response.ok) {
+    // Balance backend errors look like {"error": {"code", "message", "details"}};
+    // FastAPI validation errors look like {"detail": [...]}.
     const detail =
-      typeof body === "object" && body && "detail" in body
-        ? (body as { detail: unknown }).detail
-        : body;
+      typeof body === "object" && body && "error" in body
+        ? (body as { error: unknown }).error
+        : typeof body === "object" && body && "detail" in body
+          ? (body as { detail: unknown }).detail
+          : body;
     const structured =
       typeof detail === "object" && detail !== null && !Array.isArray(detail)
         ? (detail as {
@@ -65,7 +69,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (response.status === 401)
       throw new ApiError(
         response.status,
-        `FleetTrack session expired. ${message}`,
+        `Session expired. ${message}`,
       );
     throw new ApiError(response.status, message, {
       code: typeof structured?.code === "string" ? structured.code : undefined,
@@ -608,51 +612,156 @@ export type PDCClearancePayload = { clearanceDate: string; status: "Cleared" | "
 export type PDCClearance = { id: number; voucherNo: string; invoiceNo: string; voucherTypeId: number; clearanceDate: string; sourceType: PDCSourceType; sourceId: number; sourceInvoiceNo: string; controlLedgerId: number; controlLedgerName?: string | null; partyLedgerId?: number | null; partyLedgerName?: string | null; bankLedgerId: number; bankLedgerName?: string | null; amount: string | number; chequeNo: string; chequeDate: string; status: "Cleared" | "Bounced"; narration?: string | null; financialYearId: number; idempotencyKey?: string | null };
 export type PDCClearanceFilters = { fromDate?: string; toDate?: string; sourceType?: PDCSourceType | ""; ledgerId?: number | ""; bankId?: number | ""; status?: string; chequeNo?: string };
 
+
+// ---------------------------------------------------------------------------
+// Balance ERP backend adapters.
+// Every path below is under /api/v1 of the Balance FastAPI backend. Through the
+// Next.js rewrite ("/api/:path*" -> backend) that is "/api/api/v1/...", and with
+// NEXT_PUBLIC_API_BASE_URL pointing straight at the backend it is ".../api/v1/...".
+// The exported types and function signatures are unchanged so pages keep working.
+// ---------------------------------------------------------------------------
+const V1 = "/api/v1";
+
+type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type BackendPage = { items: Json[]; total: number; offset: number; limit: number };
+
+function blankToNull<T extends Record<string, unknown>>(payload: T): T {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(payload))
+    out[key] = typeof value === "string" && value.trim() === "" ? null : value;
+  return out as T;
+}
+function num(value: unknown) {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+function absAmount(value: unknown) {
+  return Math.abs(num(value)).toFixed(5);
+}
+/** A bill reference row carries its amount in either debit or credit. */
+function allocationAmount(row: Json) {
+  return num(row.debit) > 0 ? String(row.debit) : String(row.credit ?? "0");
+}
+function toUser(user: Json): AuthenticatedUser {
+  return { userId: user.userId, userName: user.userName, displayName: user.displayName ?? user.userName };
+}
+
+const voucherTypeCache = new Map<string, Promise<Json[]>>();
+/** Voucher types of one kind (tbl_VoucherType.typeOfVoucher), default first. */
+async function voucherTypesOf(kind: string) {
+  if (!voucherTypeCache.has(kind)) {
+    const loader = request<BackendPage>(`${V1}/voucher-types${qs({ q: kind, limit: 200 })}`)
+      .then((page) => page.items
+        .filter((vt) => String(vt.typeOfVoucher ?? "").toLowerCase() === kind.toLowerCase() && vt.isActive !== false)
+        .sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault))))
+      .catch((error) => { voucherTypeCache.delete(kind); throw error; });
+    voucherTypeCache.set(kind, loader);
+  }
+  return voucherTypeCache.get(kind)!;
+}
+async function defaultVoucherTypeId(kind: string) {
+  const types = await voucherTypesOf(kind);
+  if (!types.length) throw new ApiError(422, `No '${kind}' voucher type is configured.`);
+  return Number(types[0].voucherTypeId);
+}
+async function numberingRule(voucherTypeId: number, voucherDate: string): Promise<ContraNumberingRule> {
+  return request<ContraNumberingRule>(
+    `${V1}/lookups/next-voucher-number${qs({ voucherTypeId, date: `${voucherDate}T00:00:00` })}`,
+  );
+}
+async function exchangeRatesOn(voucherDate: string): Promise<PaymentExchangeRate[]> {
+  const [rates, currencies] = await Promise.all([
+    request<BackendPage>(`${V1}/exchange-rates${qs({ limit: 500 })}`),
+    request<BackendPage>(`${V1}/currencies${qs({ limit: 500 })}`),
+  ]);
+  const byId = new Map(currencies.items.map((c) => [c.currencyId, c]));
+  const cutoff = `${voucherDate}T23:59:59`;
+  return rates.items
+    .filter((r) => !r.date || String(r.date) <= cutoff)
+    .sort((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? "")))
+    .map((r) => ({
+      id: r.exchangeRateId, currencyId: r.currencyId, rate: r.rate, date: r.date,
+      currencyName: byId.get(r.currencyId)?.currencyName ?? null,
+      currencySymbol: byId.get(r.currencyId)?.currencySymbol ?? null,
+    }));
+}
+function toAccount(ledger: Json) {
+  return { id: ledger.ledgerId, name: ledger.ledgerName, accountGroupId: ledger.accountGroupId,
+    accountGroupName: ledger.accountGroupName ?? null, billByBill: Boolean(ledger.billByBill) };
+}
+async function cashBankAccounts() {
+  return (await request<Json[]>(`${V1}/lookups/cash-bank-ledgers`)).map(toAccount);
+}
+async function ledgerSearch(search: string, limit: number) {
+  const page = await request<BackendPage>(`${V1}/ledgers${qs({ q: search, limit: Math.min(limit, 500) })}`);
+  return page.items.map(toAccount);
+}
+async function partyLedgers(search: string, limit: number) {
+  const rows = await request<Json[]>(`${V1}/lookups/party-ledgers${qs({ q: search })}`);
+  return rows.slice(0, limit).map(toAccount);
+}
+/** Open bills of a party. Payments settle credit bills, receipts settle debit bills. */
+async function openBills(ledgerId: number, side: "Dr" | "Cr") {
+  const bills = await request<Json[]>(`${V1}/ledgers/${ledgerId}/open-bills`);
+  return bills.filter((b) => b.side === side).map((b) => ({
+    ledgerId, sourceVoucherTypeId: b.voucherTypeId, sourceVoucherTypeName: b.voucherTypeName,
+    sourceVoucherNo: b.voucherNo, sourceInvoiceNo: b.invoiceNo, pendingAmount: absAmount(b.balance),
+    exchangeRateId: 1, exchangeRate: 1, currencyId: null, currencyName: null, currencySymbol: null,
+    contractId: null,
+  }));
+}
+function registerDates(filters: { fromDate?: string; toDate?: string }) {
+  return {
+    fromDate: filters.fromDate ? `${filters.fromDate.slice(0, 10)}T00:00:00` : undefined,
+    toDate: filters.toDate ? `${filters.toDate.slice(0, 10)}T00:00:00` : undefined,
+  };
+}
+
 export async function login(username: string, password: string) {
-  return request<{ user: AuthenticatedUser }>("/auth/login", {
+  const result = await request<{ user: Json }>(`${V1}/auth/login`, {
     method: "POST",
     body: JSON.stringify({ username, password }),
   });
+  return { user: toUser(result.user) };
 }
 export async function logout() {
-  return request<void>("/auth/logout", { method: "POST" });
+  return request<void>(`${V1}/auth/logout`, { method: "POST" });
 }
 export async function getCurrentUser() {
-  return request<AuthenticatedUser>("/auth/me");
+  return toUser(await request<Json>(`${V1}/auth/me`));
 }
 
-export async function getLookup(path: string) {
-  return request<LookupRecord[]>(`/lookups/${path}`);
-}
-export async function getCustomersPage(offset = 0, limit = 10, order?: "asc" | "desc") {
-  return request<Page<CustomerRecord>>(
-    `/customers/page${qs({ offset, limit, order })}`,
-  );
+export async function getCustomersPage(offset = 0, limit = 10, _order?: "asc" | "desc") {
+  void _order; // the backend sorts customers by name
+  return request<Page<CustomerRecord>>(`${V1}/customers${qs({ offset, limit })}`);
 }
 export async function searchCustomersPage(
   offset = 0,
   limit = 10,
   name?: string,
   mobile?: string,
-  order?: "asc" | "desc",
+  _order?: "asc" | "desc",
 ) {
-  return request<Page<CustomerRecord>>(
-    `/customers/search/page${qs({ offset, limit, name, mobile, order })}`,
-  );
+  void _order;
+  return request<Page<CustomerRecord>>(`${V1}/customers${qs({ offset, limit, q: name, mobile })}`);
 }
 export async function createCustomer(payload: CustomerPayload) {
-  return request<CustomerRecord>("/customers/", {
+  return request<CustomerRecord>(`${V1}/customers`, {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: JSON.stringify(blankToNull(payload)),
   });
 }
 export async function updateCustomer(id: number, payload: CustomerPayload) {
-  return request<CustomerRecord>(`/customers/${id}`, {
+  return request<CustomerRecord>(`${V1}/customers/${id}`, {
     method: "PUT",
-    body: JSON.stringify(payload),
+    body: JSON.stringify(blankToNull(payload)),
   });
 }
 
+// ------------------------------------------------------------------ fleet (still calls the old FleetTrack paths; the Balance fleet module is not built yet)
+export async function getLookup(path: string) {
+  return request<LookupRecord[]>(`/lookups/${path}`);
+}
 export async function getVehiclesPage(
   offset = 0,
   limit = 10,
@@ -778,249 +887,428 @@ export async function getSalesInvoicesPage(
   );
 }
 
-export async function getContraVouchersPage(
-  offset = 0,
-  limit = 25,
-  filters: ContraRegisterFilters = {},
-) {
-  return request<Page<ContraVoucherRegisterRow>>(
-    `/contra-vouchers/page${qs({ offset, limit, ...filters })}`,
-  );
+// ------------------------------------------------------------------ contra vouchers
+const CONTRA = "Contra Voucher";
+const toDirection = (type: unknown): ContraDirection => (type === "Withdraw" ? "withdrawal" : "deposit");
+
+function toContra(doc: Json): ContraVoucherResponse {
+  const lines: ContraVoucherLine[] = (doc.details ?? []).map((d: Json) => ({
+    contraDetailsId: d.contraDetailsId, ledgerId: d.ledgerId, ledgerName: d.ledgerName, amount: String(d.amount),
+    exchangeRateId: d.exchangeRateId, exchangeRate: d.exchangeRate ?? 1,
+    baseAmount: (num(d.amount) * num(d.exchangeRate ?? 1)).toFixed(5),
+    chequeNo: d.chequeNo || null, chequeDate: d.chequeNo ? d.chequeDate : null,
+    currencyId: null, currencyName: null, currencySymbol: null,
+  }));
+  return {
+    contraMasterId: doc.contraMasterId, voucherNo: doc.voucherNo, invoiceNo: doc.invoiceNo, voucherDate: doc.date,
+    direction: toDirection(doc.type), headerLedgerId: doc.ledgerId, headerLedgerName: doc.ledgerName,
+    offsetAccountNames: lines.map((l) => l.ledgerName ?? ""), lineCount: lines.length, totalAmount: doc.totalAmount,
+    narration: doc.narration, voucherTypeId: doc.voucherTypeId, suffixPrefixId: doc.suffixPrefixId ?? 0,
+    idempotencyKey: null, userId: doc.userId, financialYearId: doc.financialYearId, lines,
+  };
+}
+async function contraBody(payload: ContraVoucherPayload) {
+  return JSON.stringify({
+    voucherTypeId: await defaultVoucherTypeId(CONTRA), voucherNo: payload.manualVoucherNo || null,
+    date: payload.voucherDate, ledgerId: payload.headerLedgerId, narration: payload.narration || null,
+    type: payload.direction === "withdrawal" ? "Withdraw" : "Deposit",
+    lines: payload.lines.map((l) => ({ ledgerId: l.ledgerId, amount: l.amount, exchangeRateId: l.exchangeRateId,
+      chequeNo: l.chequeNo || null, chequeDate: l.chequeNo ? l.chequeDate || null : null })),
+  });
+}
+
+export async function getContraVouchersPage(offset = 0, limit = 25, filters: ContraRegisterFilters = {}) {
+  const page = await request<BackendPage>(`${V1}/contra-vouchers${qs({
+    offset, limit, ...registerDates(filters), voucherNo: filters.voucherNo, ledgerId: filters.ledgerId,
+    type: filters.direction ? (filters.direction === "withdrawal" ? "Withdraw" : "Deposit") : undefined,
+  })}`);
+  return { ...page, items: page.items.map((r) => ({
+    contraMasterId: r.contraMasterId, voucherNo: r.voucherNo, invoiceNo: r.invoiceNo, voucherDate: r.date,
+    direction: toDirection(r.type), headerLedgerId: r.ledgerId, headerLedgerName: r.ledgerName,
+    offsetAccountNames: r.detailAccountNames ?? [], lineCount: r.lineCount ?? 0, totalAmount: r.totalAmount,
+    narration: r.narration,
+  })) } as Page<ContraVoucherRegisterRow>;
 }
 export async function getContraVoucher(id: number) {
-  return request<ContraVoucherResponse>(`/contra-vouchers/${id}`);
+  return toContra(await request<Json>(`${V1}/contra-vouchers/${id}`));
 }
-export async function getContraAccounts() {
-  return request<ContraAccount[]>("/contra-vouchers/lookups/accounts");
+export async function getContraAccounts(): Promise<ContraAccount[]> {
+  return (await cashBankAccounts()).map((a) => ({ ...a, isBank: !/cash/i.test(a.accountGroupName ?? "") }));
 }
-export async function getContraExchangeRates(voucherDate: string) {
-  return request<ContraExchangeRate[]>(
-    `/contra-vouchers/lookups/exchange-rates${qs({ date: `${voucherDate}T00:00:00` })}`,
-  );
+export async function getContraExchangeRates(voucherDate: string): Promise<ContraExchangeRate[]> {
+  return exchangeRatesOn(voucherDate);
 }
 export async function getContraNumberingRule(voucherDate: string) {
-  return request<ContraNumberingRule>(
-    `/contra-vouchers/lookups/numbering-rule${qs({ date: `${voucherDate}T00:00:00` })}`,
-  );
+  return numberingRule(await defaultVoucherTypeId(CONTRA), voucherDate);
 }
 export async function createContraVoucher(payload: ContraVoucherPayload) {
-  return request<ContraVoucherResponse>("/contra-vouchers/", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  return toContra(await request<Json>(`${V1}/contra-vouchers`, { method: "POST", body: await contraBody(payload) }));
 }
-export async function updateContraVoucher(
-  id: number,
-  payload: ContraVoucherPayload,
-) {
-  return request<ContraVoucherResponse>(`/contra-vouchers/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
+export async function updateContraVoucher(id: number, payload: ContraVoucherPayload) {
+  return toContra(await request<Json>(`${V1}/contra-vouchers/${id}`, { method: "PUT", body: await contraBody(payload) }));
 }
 export async function deleteContraVoucher(id: number) {
-  return request<void>(`/contra-vouchers/${id}`, { method: "DELETE" });
+  return request<void>(`${V1}/contra-vouchers/${id}`, { method: "DELETE" });
 }
 export async function getContraPrintData(id: number) {
-  return request<ContraVoucherResponse>(`/contra-vouchers/${id}/print-data`);
+  return getContraVoucher(id);
 }
 
-export async function getPaymentVouchersPage(
-  offset = 0,
-  limit = 25,
-  filters: PaymentRegisterFilters = {},
-) {
-  const dates = {
-    fromDate: filters.fromDate ? `${filters.fromDate}T00:00:00` : undefined,
-    toDate: filters.toDate ? `${filters.toDate}T00:00:00` : undefined,
+// ------------------------------------------------------------------ payment & receipt vouchers
+const REF_TO_API = { against: "Against", new: "New", on_account: "OnAccount" } as const;
+const REF_FROM_API: Record<string, PaymentReferenceType> = { Against: "against", New: "new", OnAccount: "on_account" };
+
+type CashKind = {
+  path: string; kind: string; idKey: string; detailIdKey: string; ledgerKey: "payingLedger" | "receivingLedger";
+};
+const PAYMENT: CashKind = { path: "payment-vouchers", kind: "Payment Voucher", idKey: "paymentMasterId",
+  detailIdKey: "paymentDetailsId", ledgerKey: "payingLedger" };
+const RECEIPT: CashKind = { path: "receipt-vouchers", kind: "Receipt Voucher", idKey: "receiptMasterId",
+  detailIdKey: "receiptDetailsId", ledgerKey: "receivingLedger" };
+
+function toCashAllocations(doc: Json, ledgerId: number) {
+  return (doc.billAllocations ?? []).filter((r: Json) => r.ledgerId === ledgerId).map((r: Json) => {
+    const against = r.referenceType === "Against";
+    return {
+      partyBalanceId: r.partyBalanceId ?? 0, referenceType: REF_FROM_API[r.referenceType] ?? "on_account",
+      sourceVoucherTypeId: against ? r.voucherTypeId : null, sourceVoucherNo: against ? r.voucherNo : null,
+      sourceVoucherTypeName: null, sourceInvoiceNo: against ? r.invoiceNo : null, amount: allocationAmount(r),
+      exchangeRateId: r.exchangeRateId ?? 1, exchangeRate: 1, currencyId: null, contractId: r.contractId || null,
+    };
+  });
+}
+function toCashVoucher(cfg: CashKind, doc: Json) {
+  const lines = (doc.details ?? []).map((d: Json) => ({
+    [cfg.detailIdKey]: d[cfg.detailIdKey], ledgerId: d.ledgerId, ledgerName: d.ledgerName, amount: String(d.amount),
+    exchangeRateId: d.exchangeRateId, exchangeRate: d.exchangeRate ?? 1,
+    baseAmount: (num(d.amount) * num(d.exchangeRate ?? 1)).toFixed(5),
+    chequeNo: d.chequeNo || null, chequeDate: d.chequeNo ? d.chequeDate : null,
+    vehicleId: d.vehicleId || null, vehicleNo: d.vehicleNo ?? null, billByBill: Boolean(d.billByBill),
+    currencyId: null, currencyName: null, currencySymbol: null,
+    allocations: toCashAllocations(doc, d.ledgerId),
+  }));
+  return {
+    [cfg.idKey]: doc[cfg.idKey], voucherNo: doc.voucherNo, invoiceNo: doc.invoiceNo, voucherTypeId: doc.voucherTypeId,
+    voucherTypeName: doc.voucherTypeName, voucherDate: doc.date, [`${cfg.ledgerKey}Id`]: doc.ledgerId,
+    [`${cfg.ledgerKey}Name`]: doc.ledgerName, totalAmount: doc.totalAmount, narration: doc.narration,
+    isPosted: Boolean(doc.isPosted), detailAccountNames: lines.map((l: Json) => l.ledgerName ?? ""),
+    lineCount: lines.length, suffixPrefixId: doc.suffixPrefixId ?? 0, idempotencyKey: null, userId: doc.userId,
+    financialYearId: doc.financialYearId, lines,
   };
-  return request<Page<PaymentVoucherRegisterRow>>(
-    `/payment-vouchers/page${qs({ offset, limit, ...filters, ...dates })}`,
-  );
+}
+function toCashRegisterRow(cfg: CashKind, r: Json) {
+  return {
+    [cfg.idKey]: r[cfg.idKey], voucherNo: r.voucherNo, invoiceNo: r.invoiceNo, voucherTypeId: r.voucherTypeId,
+    voucherTypeName: r.voucherTypeName, voucherDate: r.date, [`${cfg.ledgerKey}Id`]: r.ledgerId,
+    [`${cfg.ledgerKey}Name`]: r.ledgerName, totalAmount: r.totalAmount, narration: r.narration,
+    isPosted: Boolean(r.isPosted), detailAccountNames: r.detailAccountNames ?? [], lineCount: r.lineCount ?? 0,
+  };
+}
+type CashPayload = {
+  voucherTypeId: number; voucherDate: string; manualVoucherNo?: string | null; narration?: string | null;
+  lines: { ledgerId: number; amount: string; exchangeRateId: number; chequeNo?: string | null; chequeDate?: string | null;
+    vehicleId?: number | null;
+    allocations: { referenceType: string; sourceVoucherTypeId?: number | null; sourceVoucherNo?: string | null;
+      contractId?: number | null; amount: string }[] }[];
+};
+function cashBody(payload: CashPayload, ledgerId: number, post: boolean) {
+  return JSON.stringify({
+    voucherTypeId: payload.voucherTypeId, voucherNo: payload.manualVoucherNo || null, date: payload.voucherDate,
+    ledgerId, narration: payload.narration || null, post,
+    lines: payload.lines.map((l) => ({
+      ledgerId: l.ledgerId, amount: l.amount, exchangeRateId: l.exchangeRateId, chequeNo: l.chequeNo || null,
+      chequeDate: l.chequeNo ? l.chequeDate || null : null, vehicleId: l.vehicleId || null,
+      allocations: l.allocations.map((a) => ({
+        referenceType: REF_TO_API[a.referenceType as keyof typeof REF_TO_API] ?? "OnAccount", amount: a.amount,
+        againstVoucherTypeId: a.referenceType === "against" ? a.sourceVoucherTypeId : null,
+        againstVoucherNo: a.referenceType === "against" ? a.sourceVoucherNo : null,
+        contractId: a.contractId || null,
+      })),
+    })),
+  });
+}
+async function cashRegister(cfg: CashKind, offset: number, limit: number, f: PaymentRegisterFilters & ReceiptRegisterFilters) {
+  const page = await request<BackendPage>(`${V1}/${cfg.path}${qs({
+    offset, limit, ...registerDates(f), voucherNo: f.voucherNo, voucherTypeId: f.voucherTypeId,
+    ledgerId: f.payingLedgerId ?? f.receivingLedgerId, amount: f.amount, lineLedgerId: f.partyLedgerId,
+    chequeNo: f.chequeNo, posted: f.posted,
+  })}`);
+  return { ...page, items: page.items.map((r) => toCashRegisterRow(cfg, r)) };
+}
+async function cashGet(cfg: CashKind, id: number) {
+  return toCashVoucher(cfg, await request<Json>(`${V1}/${cfg.path}/${id}`));
+}
+async function cashSave(cfg: CashKind, payload: CashPayload, ledgerId: number, id?: number) {
+  if (id === undefined) // new vouchers are saved as drafts; the Post button posts them
+    return toCashVoucher(cfg, await request<Json>(`${V1}/${cfg.path}`, { method: "POST", body: cashBody(payload, ledgerId, false) }));
+  const current = await request<Json>(`${V1}/${cfg.path}/${id}`);
+  return toCashVoucher(cfg, await request<Json>(`${V1}/${cfg.path}/${id}`, {
+    method: "PUT", body: cashBody(payload, ledgerId, Boolean(current.isPosted)),
+  }));
+}
+async function cashAction(cfg: CashKind, id: number, action: "post" | "unpost") {
+  return toCashVoucher(cfg, await request<Json>(`${V1}/${cfg.path}/${id}/${action}`, { method: "POST" }));
+}
+async function cashVoucherTypes(cfg: CashKind) {
+  return (await voucherTypesOf(cfg.kind)).map((vt) => ({ id: vt.voucherTypeId, name: vt.voucherTypeName,
+    numberingMethod: vt.methodOfVoucherNumbering }));
+}
+
+export async function getPaymentVouchersPage(offset = 0, limit = 25, filters: PaymentRegisterFilters = {}) {
+  return (await cashRegister(PAYMENT, offset, limit, filters)) as Page<PaymentVoucherRegisterRow>;
 }
 export async function getPaymentVoucher(id: number) {
-  return request<PaymentVoucherResponse>(`/payment-vouchers/${id}`);
+  return (await cashGet(PAYMENT, id)) as unknown as PaymentVoucherResponse;
 }
-export async function getPaymentVoucherTypes() {
-  return request<PaymentVoucherType[]>(
-    "/payment-vouchers/lookups/voucher-types",
-  );
+export async function getPaymentVoucherTypes(): Promise<PaymentVoucherType[]> {
+  return cashVoucherTypes(PAYMENT);
 }
-export async function getPaymentPayingAccounts() {
-  return request<PaymentAccount[]>("/payment-vouchers/lookups/paying-accounts");
+export async function getPaymentPayingAccounts(): Promise<PaymentAccount[]> {
+  return cashBankAccounts();
 }
-export async function getPaymentDetailAccounts(search = "", limit = 200) {
-  return request<PaymentDetailAccount[]>(
-    `/payment-vouchers/lookups/detail-accounts${qs({ search, limit })}`,
-  );
+export async function getPaymentDetailAccounts(search = "", limit = 200): Promise<PaymentDetailAccount[]> {
+  return ledgerSearch(search, limit);
 }
-export async function getPaymentPartyLedgers(search = "", limit = 200) {
-  return request<PaymentDetailAccount[]>(
-    `/payment-vouchers/lookups/party-ledgers${qs({ search, limit })}`,
-  );
+export async function getPaymentPartyLedgers(search = "", limit = 200): Promise<PaymentDetailAccount[]> {
+  return partyLedgers(search, limit);
 }
 export async function getPaymentExchangeRates(voucherDate: string) {
-  return request<PaymentExchangeRate[]>(
-    `/payment-vouchers/lookups/exchange-rates${qs({ date: `${voucherDate}T00:00:00` })}`,
-  );
+  return exchangeRatesOn(voucherDate);
 }
 export async function getPaymentVehicles(search = "", limit = 200) {
-  return request<PaymentVehicle[]>(
-    `/payment-vouchers/lookups/vehicles${qs({ search, limit })}`,
-  );
+  return request<PaymentVehicle[]>(`${V1}/lookups/vehicles${qs({ search, limit })}`);
 }
-export async function getPaymentNumberingRule(
-  voucherTypeId: number,
-  voucherDate: string,
-) {
-  return request<PaymentNumberingRule>(
-    `/payment-vouchers/lookups/numbering-rule${qs({ voucherTypeId, date: `${voucherDate}T00:00:00` })}`,
-  );
+export async function getPaymentNumberingRule(voucherTypeId: number, voucherDate: string): Promise<PaymentNumberingRule> {
+  return numberingRule(voucherTypeId, voucherDate);
 }
-export async function getPaymentOpenReferences(ledgerId: number) {
-  return request<OpenPaymentReference[]>(
-    `/payment-vouchers/party-ledgers/${ledgerId}/open-references`,
-  );
+export async function getPaymentOpenReferences(ledgerId: number): Promise<OpenPaymentReference[]> {
+  return openBills(ledgerId, "Cr");
 }
 export async function createPaymentVoucher(payload: PaymentVoucherPayload) {
-  return request<PaymentVoucherResponse>("/payment-vouchers/", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  return (await cashSave(PAYMENT, payload, payload.payingLedgerId)) as unknown as PaymentVoucherResponse;
 }
-export async function updatePaymentVoucher(
-  id: number,
-  payload: PaymentVoucherPayload,
-) {
-  return request<PaymentVoucherResponse>(`/payment-vouchers/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
+export async function updatePaymentVoucher(id: number, payload: PaymentVoucherPayload) {
+  return (await cashSave(PAYMENT, payload, payload.payingLedgerId, id)) as unknown as PaymentVoucherResponse;
 }
 export async function deletePaymentVoucher(id: number) {
-  return request<void>(`/payment-vouchers/${id}`, { method: "DELETE" });
+  return request<void>(`${V1}/payment-vouchers/${id}`, { method: "DELETE" });
 }
 export async function postPaymentVoucher(id: number) {
-  return request<PaymentVoucherResponse>(`/payment-vouchers/${id}/post`, {
-    method: "POST",
-  });
+  return (await cashAction(PAYMENT, id, "post")) as unknown as PaymentVoucherResponse;
 }
 export async function unpostPaymentVoucher(id: number) {
-  return request<PaymentVoucherResponse>(`/payment-vouchers/${id}/unpost`, {
-    method: "POST",
-  });
+  return (await cashAction(PAYMENT, id, "unpost")) as unknown as PaymentVoucherResponse;
 }
 export async function getPaymentPrintData(id: number) {
-  return request<PaymentVoucherResponse>(`/payment-vouchers/${id}/print-data`);
+  return getPaymentVoucher(id);
 }
 
-export async function getReceiptVouchersPage(
-  offset = 0,
-  limit = 25,
-  filters: ReceiptRegisterFilters = {},
-) {
-  const dates = {
-    fromDate: filters.fromDate ? `${filters.fromDate}T00:00:00` : undefined,
-    toDate: filters.toDate ? `${filters.toDate}T00:00:00` : undefined,
-  };
-  return request<Page<ReceiptVoucherRegisterRow>>(
-    `/receipt-vouchers/page${qs({ offset, limit, ...filters, ...dates })}`,
-  );
+export async function getReceiptVouchersPage(offset = 0, limit = 25, filters: ReceiptRegisterFilters = {}) {
+  return (await cashRegister(RECEIPT, offset, limit, filters)) as Page<ReceiptVoucherRegisterRow>;
 }
 export async function getReceiptVoucher(id: number) {
-  return request<ReceiptVoucherResponse>(`/receipt-vouchers/${id}`);
+  return (await cashGet(RECEIPT, id)) as unknown as ReceiptVoucherResponse;
 }
-export async function getReceiptVoucherTypes() {
-  return request<ReceiptVoucherType[]>(
-    "/receipt-vouchers/lookups/voucher-types",
-  );
+export async function getReceiptVoucherTypes(): Promise<ReceiptVoucherType[]> {
+  return cashVoucherTypes(RECEIPT);
 }
-export async function getReceiptReceivingAccounts() {
-  return request<ReceiptAccount[]>(
-    "/receipt-vouchers/lookups/receiving-accounts",
-  );
+export async function getReceiptReceivingAccounts(): Promise<ReceiptAccount[]> {
+  return cashBankAccounts();
 }
-export async function getReceiptDetailAccounts(search = "", limit = 200) {
-  return request<ReceiptDetailAccount[]>(
-    `/receipt-vouchers/lookups/detail-accounts${qs({ search, limit })}`,
-  );
+export async function getReceiptDetailAccounts(search = "", limit = 200): Promise<ReceiptDetailAccount[]> {
+  return ledgerSearch(search, limit);
 }
-export async function getReceiptPartyLedgers(search = "", limit = 200) {
-  return request<ReceiptDetailAccount[]>(
-    `/receipt-vouchers/lookups/party-ledgers${qs({ search, limit })}`,
-  );
+export async function getReceiptPartyLedgers(search = "", limit = 200): Promise<ReceiptDetailAccount[]> {
+  return partyLedgers(search, limit);
 }
-export async function getReceiptExchangeRates(voucherDate: string) {
-  return request<ReceiptExchangeRate[]>(
-    `/receipt-vouchers/lookups/exchange-rates${qs({ date: `${voucherDate}T00:00:00` })}`,
-  );
+export async function getReceiptExchangeRates(voucherDate: string): Promise<ReceiptExchangeRate[]> {
+  return exchangeRatesOn(voucherDate);
 }
-export async function getReceiptNumberingRule(
-  voucherTypeId: number,
-  voucherDate: string,
-) {
-  return request<ReceiptNumberingRule>(
-    `/receipt-vouchers/lookups/numbering-rule${qs({ voucherTypeId, date: `${voucherDate}T00:00:00` })}`,
-  );
+export async function getReceiptNumberingRule(voucherTypeId: number, voucherDate: string): Promise<ReceiptNumberingRule> {
+  return numberingRule(voucherTypeId, voucherDate);
 }
-export async function getReceiptOpenReferences(ledgerId: number) {
-  return request<OpenReceiptReference[]>(
-    `/receipt-vouchers/party-ledgers/${ledgerId}/open-references`,
-  );
+export async function getReceiptOpenReferences(ledgerId: number): Promise<OpenReceiptReference[]> {
+  return openBills(ledgerId, "Dr");
 }
 export async function getReceiptPartyContracts(ledgerId: number) {
-  return request<ReceiptContract[]>(
-    `/receipt-vouchers/party-ledgers/${ledgerId}/contracts`,
-  );
+  return request<ReceiptContract[]>(`${V1}/lookups/contracts${qs({ customerId: ledgerId })}`);
 }
 export async function createReceiptVoucher(payload: ReceiptVoucherPayload) {
-  return request<ReceiptVoucherResponse>("/receipt-vouchers/", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  return (await cashSave(RECEIPT, payload, payload.receivingLedgerId)) as unknown as ReceiptVoucherResponse;
 }
-export async function updateReceiptVoucher(
-  id: number,
-  payload: ReceiptVoucherPayload,
-) {
-  return request<ReceiptVoucherResponse>(`/receipt-vouchers/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
+export async function updateReceiptVoucher(id: number, payload: ReceiptVoucherPayload) {
+  return (await cashSave(RECEIPT, payload, payload.receivingLedgerId, id)) as unknown as ReceiptVoucherResponse;
 }
 export async function deleteReceiptVoucher(id: number) {
-  return request<void>(`/receipt-vouchers/${id}`, { method: "DELETE" });
+  return request<void>(`${V1}/receipt-vouchers/${id}`, { method: "DELETE" });
 }
 export async function postReceiptVoucher(id: number) {
-  return request<ReceiptVoucherResponse>(`/receipt-vouchers/${id}/post`, {
-    method: "POST",
-  });
+  return (await cashAction(RECEIPT, id, "post")) as unknown as ReceiptVoucherResponse;
 }
 export async function unpostReceiptVoucher(id: number) {
-  return request<ReceiptVoucherResponse>(`/receipt-vouchers/${id}/unpost`, {
-    method: "POST",
-  });
+  return (await cashAction(RECEIPT, id, "unpost")) as unknown as ReceiptVoucherResponse;
 }
 export async function getReceiptPrintData(id: number) {
-  return request<ReceiptVoucherResponse>(`/receipt-vouchers/${id}/print-data`);
+  return getReceiptVoucher(id);
 }
-function pdcBase(kind: PDCSourceType) { return kind === "payable" ? "/pdc-payables" : "/pdc-receivables"; }
-export async function getPDCVouchersPage(kind: PDCSourceType, offset = 0, limit = 25, filters: PDCRegisterFilters = {}) { return request<Page<PDCVoucherRegisterRow>>(`${pdcBase(kind)}/page${qs({ offset, limit, ...filters })}`); }
-export async function getPDCVoucher(kind: PDCSourceType, id: number) { return request<PDCVoucherResponse>(`${pdcBase(kind)}/${id}`); }
-export async function getPDCLookups(kind: PDCSourceType, role: "accounts" | "control-accounts" | "banks" | "party-ledgers", search = "") { return request<PDCLookup[]>(`${pdcBase(kind)}/lookups/${role}${qs({ search, limit: 200 })}`); }
-export async function getPDCNumberingRule(kind: PDCSourceType, date: string) { return request<PDCNumberingRule>(`${pdcBase(kind)}/lookups/numbering-rule${qs({ date: `${date}T00:00:00` })}`); }
-export async function getPDCOpenReferences(kind: PDCSourceType, ledgerId: number) { return request<PDCOpenReference[]>(`${pdcBase(kind)}/lookups/open-references${qs({ ledgerId })}`); }
-export async function createPDCVoucher(kind: PDCSourceType, payload: PDCVoucherPayload) { return request<PDCVoucherResponse>(`${pdcBase(kind)}/`, { method: "POST", body: JSON.stringify(payload) }); }
-export async function updatePDCVoucher(kind: PDCSourceType, id: number, payload: PDCVoucherPayload) { return request<PDCVoucherResponse>(`${pdcBase(kind)}/${id}`, { method: "PUT", body: JSON.stringify(payload) }); }
-export async function deletePDCVoucher(kind: PDCSourceType, id: number) { return request<void>(`${pdcBase(kind)}/${id}`, { method: "DELETE" }); }
-export async function getPDCPrintData(kind: PDCSourceType, id: number) { return request<PDCVoucherResponse>(`${pdcBase(kind)}/${id}/print-data`); }
+
+// ------------------------------------------------------------------ PDC payable / receivable
+const PDC_KIND = { payable: "PDC Payable", receivable: "PDC Receivable" } as const;
+function pdcBase(kind: PDCSourceType) { return kind === "payable" ? `${V1}/pdc-payables` : `${V1}/pdc-receivables`; }
+function pdcIdKey(kind: PDCSourceType) { return kind === "payable" ? "pdcPayableMasterId" : "pdcReceivableMasterId"; }
+
+async function pdcInstruments(kind: PDCSourceType, params: Record<string, QueryValue>) {
+  return request<Json[]>(`${V1}/pdc-instruments${qs({ pdcType: PDC_KIND[kind], ...params })}`);
+}
+function toPdcRow(kind: PDCSourceType, i: Json): PDCVoucherRegisterRow {
+  return {
+    id: i.pdcMasterId, sourceType: kind, invoiceNo: i.invoiceNo, voucherTypeId: i.voucherTypeId,
+    voucherTypeName: i.voucherTypeName ?? "", voucherDate: i.date, controlLedgerId: i.controlLedgerId,
+    controlLedgerName: i.controlLedgerName, partyLedgerId: i.ledgerId, partyLedgerName: i.ledgerName,
+    bankLedgerId: i.bankId, bankLedgerName: i.bankName, amount: i.amount, chequeNo: i.chequeNo,
+    chequeDate: i.chequeDate, narration: i.narration, status: i.status,
+  };
+}
+async function pdcPayloadBody(kind: PDCSourceType, payload: PDCVoucherPayload) {
+  const allocations = (payload.allocations ?? []).filter((a) => num(a.amount) > 0).map((a) => ({
+    referenceType: "Against", againstVoucherTypeId: a.sourceVoucherTypeId, againstVoucherNo: a.sourceVoucherNo,
+    amount: a.amount,
+  }));
+  const allocated = allocations.reduce((sum, a) => sum + num(a.amount), 0);
+  const rest = num(payload.amount) - allocated;
+  if (allocations.length && rest > 0.000001) // the unallocated part stays on account
+    allocations.push({ referenceType: "OnAccount", amount: rest.toFixed(5), againstVoucherTypeId: null as unknown as number,
+      againstVoucherNo: null as unknown as string });
+  return JSON.stringify({
+    voucherTypeId: await defaultVoucherTypeId(PDC_KIND[kind]), voucherNo: payload.manualVoucherNo || null,
+    date: payload.voucherDate, ledgerId: payload.partyLedgerId, bankId: payload.bankLedgerId, amount: payload.amount,
+    chequeNo: payload.chequeNo, chequeDate: payload.chequeDate, narration: payload.narration || null, allocations,
+  });
+}
+async function toPdcVoucher(kind: PDCSourceType, doc: Json): Promise<PDCVoucherResponse> {
+  const id = doc[pdcIdKey(kind)];
+  const [instrument] = await pdcInstruments(kind, { ids: String(id) });
+  const row = instrument ? toPdcRow(kind, instrument) : toPdcRow(kind, { ...doc, pdcMasterId: id, status: "Pending" });
+  const allocations = (doc.billAllocations ?? []).filter((r: Json) => r.referenceType === "Against").map((r: Json) => ({
+    ledgerId: r.ledgerId, ledgerName: r.ledgerName, sourceVoucherTypeId: r.voucherTypeId, sourceVoucherNo: r.voucherNo,
+    sourceInvoiceNo: r.invoiceNo, sourceVoucherTypeName: null, amount: allocationAmount(r),
+  }));
+  return { ...row, voucherNo: doc.voucherNo, financialYearId: doc.financialYearId, idempotencyKey: null, allocations };
+}
+
+export async function getPDCVouchersPage(kind: PDCSourceType, offset = 0, limit = 25, filters: PDCRegisterFilters = {}) {
+  const page = await request<BackendPage>(`${pdcBase(kind)}${qs({
+    offset, limit, ...registerDates(filters), voucherNo: filters.voucherNo, ledgerId: filters.ledgerId,
+    amount: filters.amount, chequeNo: filters.chequeNo,
+  })}`);
+  const ids = page.items.map((r) => r[pdcIdKey(kind)]);
+  const instruments = ids.length ? await pdcInstruments(kind, { ids: ids.join(","), limit: 1000 }) : [];
+  const byId = new Map(instruments.map((i) => [i.pdcMasterId, i]));
+  let items = ids.map((id) => byId.get(id)).filter(Boolean).map((i) => toPdcRow(kind, i as Json));
+  if (filters.bankId) items = items.filter((r) => r.bankLedgerId === Number(filters.bankId));
+  if (filters.status) items = items.filter((r) => r.status === filters.status);
+  return { ...page, items } as Page<PDCVoucherRegisterRow>;
+}
+export async function getPDCVoucher(kind: PDCSourceType, id: number) {
+  return toPdcVoucher(kind, await request<Json>(`${pdcBase(kind)}/${id}`));
+}
+export async function getPDCLookups(kind: PDCSourceType, role: "accounts" | "control-accounts" | "banks" | "party-ledgers", search = ""): Promise<PDCLookup[]> {
+  if (role === "control-accounts") {
+    const control = await request<Json>(`${V1}/lookups/pdc-control-ledger${qs({ pdcType: PDC_KIND[kind] })}`);
+    return [{ id: control.id, name: control.name }];
+  }
+  if (role === "banks")
+    return (await getContraAccounts()).filter((a) => a.isBank && (!search || a.name.toLowerCase().includes(search.toLowerCase())));
+  if (role === "party-ledgers") {
+    const page = await request<BackendPage>(`${V1}/${kind === "payable" ? "suppliers" : "customers"}${qs({ q: search, limit: 200 })}`);
+    return page.items.map(toAccount);
+  }
+  return ledgerSearch(search, 200);
+}
+export async function getPDCNumberingRule(kind: PDCSourceType, date: string): Promise<PDCNumberingRule> {
+  return numberingRule(await defaultVoucherTypeId(PDC_KIND[kind]), date);
+}
+export async function getPDCOpenReferences(kind: PDCSourceType, ledgerId: number): Promise<PDCOpenReference[]> {
+  return openBills(ledgerId, kind === "payable" ? "Cr" : "Dr");
+}
+export async function createPDCVoucher(kind: PDCSourceType, payload: PDCVoucherPayload) {
+  const doc = await request<Json>(`${pdcBase(kind)}`, { method: "POST", body: await pdcPayloadBody(kind, payload) });
+  return toPdcVoucher(kind, doc);
+}
+export async function updatePDCVoucher(kind: PDCSourceType, id: number, payload: PDCVoucherPayload) {
+  const doc = await request<Json>(`${pdcBase(kind)}/${id}`, { method: "PUT", body: await pdcPayloadBody(kind, payload) });
+  return toPdcVoucher(kind, doc);
+}
+export async function deletePDCVoucher(kind: PDCSourceType, id: number) {
+  return request<void>(`${pdcBase(kind)}/${id}`, { method: "DELETE" });
+}
+export async function getPDCPrintData(kind: PDCSourceType, id: number) {
+  return getPDCVoucher(kind, id);
+}
+
+// ------------------------------------------------------------------ PDC clearances
+const PDC_CLEARANCE = "PDC Clearance";
+const sourceTypeOf = (type: unknown): PDCSourceType => (type === "PDC Receivable" ? "receivable" : "payable");
+
+async function toClearances(rows: Json[]): Promise<PDCClearance[]> {
+  const idsByKind: Record<PDCSourceType, number[]> = { payable: [], receivable: [] };
+  for (const r of rows) idsByKind[sourceTypeOf(r.type)].push(r.againstId);
+  const instruments = new Map<string, Json>();
+  for (const kind of ["payable", "receivable"] as PDCSourceType[])
+    if (idsByKind[kind].length)
+      for (const i of await pdcInstruments(kind, { ids: idsByKind[kind].join(","), limit: 1000 }))
+        instruments.set(`${kind}:${i.pdcMasterId}`, i);
+  return rows.map((r) => {
+    const kind = sourceTypeOf(r.type);
+    const i = instruments.get(`${kind}:${r.againstId}`) ?? {};
+    return {
+      id: r.PDCClearanceMasterId, voucherNo: r.voucherNo, invoiceNo: r.invoiceNo, voucherTypeId: r.voucherTypeId,
+      clearanceDate: r.date, sourceType: kind, sourceId: r.againstId, sourceInvoiceNo: i.invoiceNo ?? "",
+      controlLedgerId: i.controlLedgerId, controlLedgerName: i.ledgerName || i.controlLedgerName,
+      partyLedgerId: i.ledgerId, partyLedgerName: i.ledgerName, bankLedgerId: i.bankId, bankLedgerName: i.bankName,
+      amount: i.amount ?? 0, chequeNo: i.chequeNo ?? "", chequeDate: i.chequeDate, status: r.status,
+      narration: r.narration, financialYearId: r.financialYearId, idempotencyKey: null,
+    };
+  });
+}
+async function clearanceBody(sourceType: PDCSourceType, sourceId: number, payload: PDCClearancePayload) {
+  return JSON.stringify({
+    voucherTypeId: await defaultVoucherTypeId(PDC_CLEARANCE), date: payload.clearanceDate,
+    pdcType: PDC_KIND[sourceType], pdcMasterId: sourceId, status: payload.status, narration: payload.narration || null,
+  });
+}
+
 export async function getPDCClearancesPage(offset = 0, limit = 25, filters: PDCClearanceFilters = {}) {
-  const page = await request<Page<PDCClearance>>(`/pdc-clearances/page${qs({ offset, limit, ...filters })}`);
-  return { ...page, items: page.items.map((item) => ({ ...item, controlLedgerName: item.partyLedgerName || item.controlLedgerName })) };
+  const page = await request<BackendPage>(`${V1}/pdc-clearances${qs({
+    offset, limit, ...registerDates(filters), ledgerId: filters.ledgerId,
+    type: filters.sourceType ? PDC_KIND[filters.sourceType] : undefined,
+  })}`);
+  let items = await toClearances(page.items);
+  if (filters.status) items = items.filter((c) => c.status === filters.status);
+  if (filters.bankId) items = items.filter((c) => c.bankLedgerId === Number(filters.bankId));
+  if (filters.chequeNo) items = items.filter((c) => c.chequeNo === filters.chequeNo);
+  return { ...page, items } as Page<PDCClearance>;
 }
-export async function getPendingPDCInstruments(sourceType: PDCSourceType) { return request<PDCVoucherRegisterRow[]>(`/pdc-clearances/lookups/pending-instruments${qs({ sourceType, limit: 100 })}`); }
-export async function createPDCClearance(sourceType: PDCSourceType, sourceId: number, payload: PDCClearancePayload) { return request<PDCClearance>(`/pdc-clearances/${sourceType}/${sourceId}`, { method: "POST", body: JSON.stringify(payload) }); }
-export async function getPDCClearance(id: number) { const item = await request<PDCClearance>(`/pdc-clearances/${id}`); return { ...item, controlLedgerName: item.partyLedgerName || item.controlLedgerName }; }
-export async function updatePDCClearance(id: number, payload: PDCClearancePayload) { return request<PDCClearance>(`/pdc-clearances/${id}`, { method: "PUT", body: JSON.stringify(payload) }); }
-export async function deletePDCClearance(id: number) { return request<void>(`/pdc-clearances/${id}`, { method: "DELETE" }); }
-export async function getPDCClearancePrintData(id: number) { const item = await request<PDCClearance>(`/pdc-clearances/${id}/print-data`); return { ...item, controlLedgerName: item.partyLedgerName || item.controlLedgerName }; }
+export async function getPendingPDCInstruments(sourceType: PDCSourceType) {
+  return (await pdcInstruments(sourceType, { status: "Pending", limit: 100 })).map((i) => toPdcRow(sourceType, i));
+}
+export async function createPDCClearance(sourceType: PDCSourceType, sourceId: number, payload: PDCClearancePayload) {
+  const doc = await request<Json>(`${V1}/pdc-clearances`, { method: "POST", body: await clearanceBody(sourceType, sourceId, payload) });
+  return (await toClearances([doc]))[0];
+}
+export async function getPDCClearance(id: number) {
+  return (await toClearances([await request<Json>(`${V1}/pdc-clearances/${id}`)]))[0];
+}
+export async function updatePDCClearance(id: number, payload: PDCClearancePayload) {
+  const current = await request<Json>(`${V1}/pdc-clearances/${id}`);
+  const doc = await request<Json>(`${V1}/pdc-clearances/${id}`, {
+    method: "PUT", body: await clearanceBody(sourceTypeOf(current.type), current.againstId, payload),
+  });
+  return (await toClearances([doc]))[0];
+}
+export async function deletePDCClearance(id: number) {
+  return request<void>(`${V1}/pdc-clearances/${id}`, { method: "DELETE" });
+}
+export async function getPDCClearancePrintData(id: number) {
+  return getPDCClearance(id);
+}

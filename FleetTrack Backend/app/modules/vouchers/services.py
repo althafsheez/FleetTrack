@@ -22,8 +22,8 @@ from app.shared.money import ZERO, d, q
 
 
 def _allocs(items) -> list[Allocation]:
-    return [Allocation(a.referenceType, a.amount, a.againstVoucherTypeId, a.againstVoucherNo, a.creditPeriod)
-            for a in items]
+    return [Allocation(a.referenceType, a.amount, a.againstVoucherTypeId, a.againstVoucherNo, a.creditPeriod,
+                       a.contractId) for a in items]
 
 
 def _party_allocations(db: Session, lines, amount_of) -> AllocationMap:

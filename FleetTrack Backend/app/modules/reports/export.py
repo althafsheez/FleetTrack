@@ -67,6 +67,7 @@ def to_pdf(report: Report) -> bytes:
                             topMargin=12 * mm, bottomMargin=12 * mm, title=report.title)
     styles = getSampleStyleSheet()
     cell = styles["BodyText"].clone("cell", fontSize=7.5, leading=9)
+    right = cell.clone("cell_right", alignment=2)
     story = []
     if report.company:
         story.append(Paragraph(f"<b>{report.company}</b>", styles["Title"]))
@@ -75,7 +76,8 @@ def to_pdf(report: Report) -> bytes:
         story.append(Paragraph(report.subtitle, styles["Normal"]))
     story.append(Spacer(1, 4 * mm))
     header = [Paragraph(f"<b>{c.label}</b>", cell) for c in report.columns]
-    data = [header] + [[Paragraph(_fmt(r.get(c.key), c.kind), cell) for c in report.columns] for r in report.rows]
+    data = [header] + [[Paragraph(_fmt(r.get(c.key), c.kind), right if c.kind in ("money", "number") else cell)
+                        for c in report.columns] for r in report.rows]
     if report.totals:
         data.append([Paragraph(f"<b>{_fmt(report.totals.get(c.key), c.kind)}</b>" if c.key in report.totals
                                else ("<b>Total</b>" if i == 0 else ""), cell) for i, c in enumerate(report.columns)])

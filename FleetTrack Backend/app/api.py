@@ -25,7 +25,7 @@ def _module_routers() -> list[APIRouter]:
     """Transaction and report modules (imported lazily so each can be developed in isolation)."""
     import importlib
     routers = []
-    for name in ("vouchers", "inventory", "sales", "purchase", "payroll", "fleet", "banking", "reports", "lookups"):
+    for name in ("vouchers", "inventory", "sales", "purchase", "payroll", "fleet", "banking", "reports", "lookups", "prints"):
         try:
             module = importlib.import_module(f"app.modules.{name}.router")
         except ModuleNotFoundError as exc:

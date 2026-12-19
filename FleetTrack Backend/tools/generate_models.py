@@ -143,7 +143,7 @@ def render_class(table) -> str:
                 args.append("autoincrement=False")
         elif col.identity is not None:
             # Server-generated; Identity() keeps it out of INSERTs (left nullable for SQLite tests).
-            args.append("Identity()")
+            args.extend(["Identity()", "nullable=True"])
         elif not col.nullable:
             args.append("nullable=False")
         d = default_expr(col)

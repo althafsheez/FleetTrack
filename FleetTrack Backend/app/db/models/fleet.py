@@ -176,7 +176,7 @@ class VisaType(Base):
 class TrafficFine(Base):
     __tablename__ = 'Traffic_Fine'
 
-    Id: Mapped[int] = mapped_column(Integer, Identity())
+    Id: Mapped[int] = mapped_column(Integer, Identity(), nullable=True)
     TICKETNO: Mapped[str] = mapped_column(Unicode(100), primary_key=True, autoincrement=False)
     VEHICLEID: Mapped[int] = mapped_column(Integer, nullable=False)
     TRAFFICFILEID: Mapped[Optional[str]] = mapped_column(Unicode(100))

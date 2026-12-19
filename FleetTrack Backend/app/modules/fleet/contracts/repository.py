@@ -81,10 +81,11 @@ def get_driver(db, contract_id):
 
 
 def get_vehicle_assignment(db, contract_id):
+    """The current (latest) assignment; earlier rows remain after a vehicle replacement."""
     return db.execute(
         select(CONTRACT_VEHICLE_TABLE)
         .where(CONTRACT_VEHICLE_TABLE.c.ContractId == contract_id)
-        .order_by(CONTRACT_VEHICLE_TABLE.c.Id)
+        .order_by(CONTRACT_VEHICLE_TABLE.c.Id.desc())
     ).mappings().first()
 
 

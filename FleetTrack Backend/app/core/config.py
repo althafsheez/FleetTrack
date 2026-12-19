@@ -46,6 +46,13 @@ class LegacyIds(BaseSettings):
     # the invoice's sales account: 6 = Salik toll -> Salik ledger, 8 = traffic fine -> fine ledger.
     item_type_ledgers: dict[int, int] = {6: 1822, 8: 1823}
 
+    # Contract statuses (VT_StatusMaster). 8 = open is what the FleetTrack backend used; confirm the
+    # closed ids against your database.
+    contract_status_open: int = 8
+    contract_status_closed: int = 9
+    contract_vehicle_status_active: int = 10
+    contract_vehicle_status_closed: int = 11
+
     # Tax used when a line has no tax ("NA" in the desktop app)
     tax_none: int = 1
 

@@ -38,7 +38,6 @@ router = APIRouter(tags=["Fleet: Rental invoices"], dependencies=[require_privil
 CONTRACT = m.VtContractMaster.__table__
 ASSIGNMENT = m.VtContractVehicleMaster.__table__
 VEHICLE = m.VtVehVehicleMaster.__table__
-OPEN_STATUS = 8
 WEEKLY, MONTHLY = 2, 3
 MONTH_END, DATE_TO_DATE = 1, 2
 CHARGES = [  # contract column -> sales item type name (tbl_SalesDetailItemType.ItemTypeName)
@@ -147,7 +146,7 @@ def schedule(contract: dict, *, initial: bool = False) -> tuple[datetime, dateti
 def require_billable(contract: dict) -> None:
     if contract["PaymentType"] not in (WEEKLY, MONTHLY):
         raise BusinessRuleError("Only weekly, monthly and lease contracts are billed with rental invoices")
-    if contract["Status"] != OPEN_STATUS:
+    if contract["Status"] != get_legacy_ids().contract_status_open:
         raise BusinessRuleError("The contract is not open")
 
 
@@ -298,7 +297,7 @@ def due(db: DbSession, asOfDate: datetime | None = None):
                CONTRACT.c.ContractType, CONTRACT.c.PaymentType, CONTRACT.c.BillingType, CONTRACT.c.NextInvStDate,
                led.ledgerName)
         .join(led, led.ledgerId == CONTRACT.c.CustomerId, isouter=True)
-        .where(CONTRACT.c.Status == OPEN_STATUS, CONTRACT.c.PaymentType.in_([WEEKLY, MONTHLY]),
+        .where(CONTRACT.c.Status == get_legacy_ids().contract_status_open, CONTRACT.c.PaymentType.in_([WEEKLY, MONTHLY]),
                CONTRACT.c.NextInvStDate.is_not(None), CONTRACT.c.NextInvStDate <= as_of)
         .order_by(CONTRACT.c.NextInvStDate, CONTRACT.c.ContractId)
     ).mappings()

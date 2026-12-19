@@ -99,7 +99,8 @@ def seed(db: Session, *, admin_password: str = "admin", year: int | None = None)
     # Rental lines are found by name (see app/modules/fleet/rental_billing.py).
     for i, name in [(1, "Rental Rate"), (2, "Rental Driver Charges"), (3, "Rental Additional Driver Charges"),
                     (4, "Rental CDW"), (5, "Rental PAI"), (6, "Salik"), (7, "Salik Surcharge"), (8, "Traffic Fine"),
-                    (9, "Traffic Fine Surcharge"), (10, "Other Charges"), (23, "Parking")]:
+                    (9, "Traffic Fine Surcharge"), (10, "Other Charges"), (11, "Rental Excess KM"),
+                    (12, "Rental Fuel Charges"), (23, "Parking")]:
         db.add(m.SalesDetailItemType(ItemType=i, ItemTypeName=name, IsActive=True, TaxId=1))
     seed_fleet(db)
     db.commit()
@@ -146,7 +147,7 @@ def seed_fleet(db: Session) -> None:
         MonthlyRate=2000, AllowedKmsPerDay=250)
     add(m.VtVehLocationMaster, LocationId=1, LocationName="Main Branch")
     add(m.VtCompanyBranchMaster, BranchId=1, BranchName="Head Office")
-    for sid, name, kind in [(1, "Available", 1), (8, "Open", 2), (9, "Closed", 2), (10, "Active", 3), (16, "Open", 4)]:
+    for sid, name, kind in [(1, "Available", 1), (8, "Open", 2), (9, "Closed", 2), (10, "Active", 3), (11, "Closed", 3), (16, "Open", 4)]:
         add(m.VtStatusMaster, StatusId=sid, StatusName=name, StatusTypeId=kind)
     for cid, name in [(1, "Daily"), (2, "Weekly"), (3, "Monthly"), (4, "Lease")]:
         add(m.VehicleContractType, contractType=cid, contractTypeName=name, contractTypeCode=name[:1])

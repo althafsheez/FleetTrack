@@ -1,5 +1,8 @@
 # Balance ERP Backend (FastAPI)
 
+Project documentation is in [`../docs`](../docs/README.md): current state, architecture, what each feature
+writes to the database, testing and setup. This file is a short backend summary.
+
 Web backend replacing the Balance WinForms desktop ERP (Open Miracle fork for UAE car rental).
 Runs on the **existing legacy SQL Server database**: same `tbl_*` / `VT_*` tables.
 Web authentication requires `dbo.tbl_User.password` to be `VARCHAR(255) NULL` for PBKDF2 hashes.
